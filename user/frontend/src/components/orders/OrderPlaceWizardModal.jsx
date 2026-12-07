@@ -44,9 +44,17 @@ function calcLine(row, qty) {
 }
 
 /** One-line hints under product name (saves vertical space on mobile & laptop). */
+function cartLineKey(ln) {
+  const productId = String(ln?.row?.product_id || ln?.row?.id || "");
+  const batchId = String(ln?.row?.batch_id || ln?.batch_id || "");
+  return batchId ? `${productId}::${batchId}` : productId;
+}
+
 function cartMetaSummaryLine(ln, c) {
   const parts = [];
   if (ln.row.product_code) parts.push(String(ln.row.product_code));
+  if (ln.row.batch_no) parts.push(`Batch ${ln.row.batch_no}`);
+  if (ln.row.expiry_date) parts.push(`Exp ${String(ln.row.expiry_date).slice(0, 10)}`);
   if (ln.row.packing) parts.push(`${ln.row.packing} pack`);
   parts.push(`₹${c.unitPrice.toFixed(2)}/unit`);
   if (ln.min && ln.max != null) parts.push(`Qty ${ln.min}–${ln.max}`);
@@ -81,11 +89,23 @@ export default function OrderPlaceWizardModal({
     const out = [];
     for (const it of src) {
       const row = it?.row || it;
-      if (!row?.id) continue;
+      if (!row?.id && !row?.product_id) continue;
       const { min, max } = rowMinMax(row);
       const qty = Math.max(min, Number(it?.qty ?? min) || min);
       const ok = qty >= min && (!max || qty <= max);
-      out.push({ row, qty, min, max, ok });
+      out.push({
+        row: {
+          ...row,
+          id: row.id || `${row.product_id || ""}::${row.batch_id || ""}`,
+          product_id: row.product_id || row.id,
+          batch_id: row.batch_id || it?.batch_id || null,
+          batch_no: row.batch_no || it?.batch_no || null
+        },
+        qty,
+        min,
+        max,
+        ok
+      });
     }
     return out;
   }, [cartItems, mode, singleRow]);
@@ -136,7 +156,11 @@ export default function OrderPlaceWizardModal({
     setBusy(true);
     try {
       const items = lines
-        .map((ln) => ({ product_id: ln.row.product_id || ln.row.id, qty: n(ln.qty) }))
+        .map((ln) => ({
+          product_id: ln.row.product_id || ln.row.id,
+          qty: n(ln.qty),
+          batch_id: ln.row.batch_id || null
+        }))
         .filter((x) => x.product_id && x.qty > 0);
       if (!items.length) {
         emitToast({ type: "error", message: "Please add at least one product to cart." });
@@ -270,7 +294,7 @@ export default function OrderPlaceWizardModal({
                         const c = calcLine(ln.row, ln.qty);
                         const showLineTotal = mode === "single" || lines.length > 1;
                         return (
-                          <div key={String(ln.row.id)} className={`cmpOrderCartItem ${ln.ok ? "" : "isInvalid"}`}>
+                          <div key={cartLineKey(ln)} className={`cmpOrderCartItem ${ln.ok ? "" : "isInvalid"}`}>
                             <div className="cmpOrderCartItemHead">
                               <div className="cmpOrderCartMain">
                                 <div className="cmpOrderCartName">{ln.row.product_name || ""}</div>
@@ -286,7 +310,9 @@ export default function OrderPlaceWizardModal({
                                   type="button"
                                   className="cmpOrderCartRemove"
                                   disabled={busy}
-                                  onClick={() => setLines((prev) => prev.filter((x) => String(x.row.id) !== String(ln.row.id)))}
+                                  onClick={() =>
+                                    setLines((prev) => prev.filter((x) => cartLineKey(x) !== cartLineKey(ln)))
+                                  }
                                   aria-label="Remove from cart"
                                   title="Remove"
                                 >
@@ -303,7 +329,7 @@ export default function OrderPlaceWizardModal({
                                   onClick={() =>
                                     setLines((prev) =>
                                       prev.map((x) => {
-                                        if (String(x.row.id) !== String(ln.row.id)) return x;
+                                        if (cartLineKey(x) !== cartLineKey(ln)) return x;
                                         const nextQty = Math.max(x.min, n(x.qty) - 1);
                                         return { ...x, qty: nextQty, ok: nextQty >= x.min && (!x.max || nextQty <= x.max) };
                                       })
@@ -322,7 +348,7 @@ export default function OrderPlaceWizardModal({
                                     const raw = n(e.target.value);
                                     setLines((prev) =>
                                       prev.map((x) => {
-                                        if (String(x.row.id) !== String(ln.row.id)) return x;
+                                        if (cartLineKey(x) !== cartLineKey(ln)) return x;
                                         const nextQty = raw;
                                         return { ...x, qty: nextQty, ok: nextQty >= x.min && (!x.max || nextQty <= x.max) };
                                       })
@@ -336,7 +362,7 @@ export default function OrderPlaceWizardModal({
                                   onClick={() =>
                                     setLines((prev) =>
                                       prev.map((x) => {
-                                        if (String(x.row.id) !== String(ln.row.id)) return x;
+                                        if (cartLineKey(x) !== cartLineKey(ln)) return x;
                                         const nextQty = n(x.qty) + 1;
                                         return { ...x, qty: nextQty, ok: nextQty >= x.min && (!x.max || nextQty <= x.max) };
                                       })
