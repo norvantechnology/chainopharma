@@ -1418,7 +1418,7 @@ module.exports = {
     tags: ["Orders"],
     summary: "Create purchase order (retailer)",
     description:
-      "Retailer places an order against an ACTIVE connected wholesaler. Each line must reference a wholesaler `product_id` with qty > 0. Unit price is taken from the wholesaler’s nearest-expiry batch sales rate. Aliases: wholesalerAccountId, retailerNotes, productId, quantity.",
+      "Retailer places an order against an ACTIVE connected wholesaler. Each line must reference a wholesaler `product_id` with qty > 0. Optional `batch_id` orders a specific sellable batch (rate/stock from that batch). If omitted, nearest-expiry (FEFO) batch rate is used. Aliases: wholesalerAccountId, retailerNotes, productId, quantity, batchId.",
     body: {
       required: ["wholesaler_account_id", "items"],
       properties: {
@@ -1470,6 +1470,16 @@ module.exports = {
                 type: "number",
                 example: 10,
                 description: "Alias of qty"
+              },
+              batch_id: {
+                type: "string",
+                format: "uuid",
+                description: "Optional specific wholesaler product_batches.id to order from"
+              },
+              batchId: {
+                type: "string",
+                format: "uuid",
+                description: "CamelCase alias of batch_id"
               }
             }
           }
@@ -1479,7 +1489,7 @@ module.exports = {
         wholesaler_account_id: "11111111-2222-3333-4444-555555555555",
         retailer_notes: "Please deliver before Friday. Prefer nearest expiry batches.",
         items: [
-          { product_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", qty: 10 },
+          { product_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", qty: 10, batch_id: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff" },
           { product_id: "ffffffff-1111-2222-3333-444444444444", qty: 5 }
         ]
       },
@@ -1703,11 +1713,19 @@ module.exports = {
       limit: { type: "integer", minimum: 1, maximum: 200, example: 50 }
     }
   },
+  "GET /wholesaler-links/{wholesalerAccountId}/products/{productId}/batches": {
+    tags: ["Wholesaler Links"],
+    summary: "List sellable batches for a wholesaler product (retailer)",
+    parameters: [
+      { name: "wholesalerAccountId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+      { name: "productId", in: "path", required: true, schema: { type: "string", format: "uuid" } }
+    ]
+  },
   "GET /wholesaler-links/{wholesalerAccountId}/products": {
     tags: ["Wholesaler Links"],
     summary: "Products of an accepted wholesaler (retailer)",
     description:
-      "Requires ACTIVE connection. Returns all non-deleted products for the wholesaler (with batch-derived sales rate / stock). Supports pagination and search.",
+      "Requires ACTIVE connection. Returns wholesaler products with sellable `batches[]` inline (non-hold, in-stock, non-expired), plus batch-derived sales rate / stock. Supports pagination and search.",
     query: {
       page: { type: "integer", minimum: 1, example: 1 },
       limit: { type: "integer", minimum: 1, maximum: 200, example: 50 },

@@ -5,9 +5,20 @@ const { query } = require("../../shared/db");
 const { clean, getAccountContextForUser } = require("../orders/_common");
 const { parsePagination, paginationMeta } = require("./_pagination");
 
+function sellableBatchWhere(alias = "") {
+  const p = alias ? `${alias}.` : "";
+  return `
+  ${p}deleted_at IS NULL
+  AND COALESCE(${p}is_hold, false) = false
+  AND COALESCE(${p}stockable, true) = true
+  AND ${p}expiry_date > CURRENT_DATE
+  AND COALESCE(${p}current_stock, 0) > 0
+`;
+}
+
 /**
  * GET /wholesaler-links/{wholesalerAccountId}/products
- * Retailer: list all non-deleted products of an ACTIVE wholesaler (no catalog layer).
+ * Retailer: list products of an ACTIVE wholesaler, each with sellable batches[].
  */
 async function handler(event) {
   const auth = await requirePermission(event, "WHOLESALER_LINKS", "VIEW");
@@ -87,11 +98,27 @@ async function handler(event) {
 
     const r = await query(
       `
-      WITH stock AS (
-        SELECT product_id, COALESCE(SUM(current_stock), 0)::numeric(14,3) AS current_stock
+      WITH sellable AS (
+        SELECT
+          product_id,
+          id AS batch_id,
+          batch_no,
+          expiry_date,
+          mfg_date,
+          mrp,
+          COALESCE(sales_rate, mrp, 0)::numeric(14,4) AS sales_rate,
+          COALESCE(sales_rate, mrp, 0)::numeric(14,4) AS unit_price,
+          COALESCE(current_stock, 0)::numeric(14,3) AS current_stock,
+          COALESCE(current_free_stock, 0)::numeric(14,3) AS current_free_stock,
+          packing_units,
+          created_at
         FROM product_batches
         WHERE account_id = $1
-          AND deleted_at IS NULL
+          AND ${sellableBatchWhere()}
+      ),
+      stock AS (
+        SELECT product_id, COALESCE(SUM(current_stock), 0)::numeric(14,3) AS current_stock
+        FROM sellable
         GROUP BY product_id
       ),
       rate AS (
@@ -99,9 +126,7 @@ async function handler(event) {
           product_id,
           sales_rate,
           mrp
-        FROM product_batches
-        WHERE account_id = $1
-          AND deleted_at IS NULL
+        FROM sellable
         ORDER BY product_id, expiry_date ASC NULLS LAST, created_at DESC
       )
       SELECT
@@ -130,6 +155,52 @@ async function handler(event) {
       listParams
     );
 
+    const items = r.rows || [];
+    const productIds = items.map((x) => x.product_id).filter(Boolean);
+
+    const batchesByProduct = new Map();
+    if (productIds.length) {
+      const batchRes = await query(
+        `
+        SELECT
+          b.product_id,
+          b.id AS batch_id,
+          b.id,
+          b.batch_no,
+          b.expiry_date,
+          b.mfg_date,
+          b.mrp,
+          COALESCE(b.sales_rate, b.mrp, 0)::numeric(14,4) AS sales_rate,
+          COALESCE(b.sales_rate, b.mrp, 0)::numeric(14,4) AS unit_price,
+          COALESCE(b.current_stock, 0)::numeric(14,3) AS current_stock,
+          COALESCE(b.current_free_stock, 0)::numeric(14,3) AS current_free_stock,
+          b.packing_units,
+          b.is_hold,
+          b.stockable
+        FROM product_batches b
+        WHERE b.account_id = $1
+          AND b.product_id = ANY($2::uuid[])
+          AND ${sellableBatchWhere("b")}
+        ORDER BY b.product_id ASC, b.expiry_date ASC NULLS LAST, b.created_at DESC
+        `,
+        [wholesalerAccountId, productIds]
+      );
+      for (const b of batchRes.rows || []) {
+        const key = String(b.product_id);
+        if (!batchesByProduct.has(key)) batchesByProduct.set(key, []);
+        batchesByProduct.get(key).push(b);
+      }
+    }
+
+    const itemsWithBatches = items.map((p) => {
+      const batches = batchesByProduct.get(String(p.product_id)) || [];
+      return {
+        ...p,
+        batch_count: batches.length,
+        batches
+      };
+    });
+
     return ok(
       {
         link: {
@@ -140,7 +211,7 @@ async function handler(event) {
           credit_days: link.credit_days,
           credit_limit: link.credit_limit
         },
-        items: r.rows || []
+        items: itemsWithBatches
       },
       paginationMeta(page, limit, total)
     );

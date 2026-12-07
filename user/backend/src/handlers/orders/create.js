@@ -59,30 +59,20 @@ async function handler(event) {
   ];
   if (!productIds.length) return fail(400, "VALIDATION_ERROR", "product_id is required for each line.");
 
+  const requestedBatchIds = [
+    ...new Set(items.map((x) => clean(x.batch_id || x.batchId)).filter(Boolean))
+  ];
+
   const prod = await query(
     `
-    WITH rate AS (
-      SELECT DISTINCT ON (product_id)
-        product_id,
-        sales_rate,
-        mrp
-      FROM product_batches
-      WHERE account_id = $1
-        AND deleted_at IS NULL
-        AND product_id = ANY($2::uuid[])
-      ORDER BY product_id, expiry_date ASC NULLS LAST, created_at DESC
-    )
     SELECT
       p.id AS product_id,
       p.code AS product_code,
       p.name AS product_name,
       p.drug_name,
       p.packing,
-      p.sales_gst,
-      COALESCE(rate.sales_rate, rate.mrp, 0)::numeric(14,4) AS unit_price,
-      rate.mrp
+      p.sales_gst
     FROM products p
-    LEFT JOIN rate ON rate.product_id = p.id
     WHERE p.account_id = $1
       AND p.deleted_at IS NULL
       AND p.id = ANY($2::uuid[])
@@ -94,16 +84,105 @@ async function handler(event) {
   }
 
   const lineByProduct = new Map((prod.rows || []).map((x) => [String(x.product_id), x]));
+
+  const batchById = new Map();
+  if (requestedBatchIds.length) {
+    const batchRes = await query(
+      `
+      SELECT
+        b.id AS batch_id,
+        b.product_id,
+        b.batch_no,
+        b.expiry_date,
+        b.mrp,
+        COALESCE(b.sales_rate, b.mrp, 0)::numeric(14,4) AS unit_price,
+        COALESCE(b.current_stock, 0)::numeric(14,3) AS current_stock,
+        COALESCE(b.is_hold, false) AS is_hold,
+        COALESCE(b.stockable, true) AS stockable,
+        b.expiry_date
+      FROM product_batches b
+      WHERE b.account_id = $1
+        AND b.deleted_at IS NULL
+        AND b.id = ANY($2::uuid[])
+      `,
+      [wholesalerAccountId, requestedBatchIds]
+    );
+    for (const b of batchRes.rows || []) batchById.set(String(b.batch_id), b);
+  }
+
+  // FEFO fallback rate when retailer does not pick a batch
+  const fefoRes = await query(
+    `
+    SELECT DISTINCT ON (product_id)
+      product_id,
+      id AS batch_id,
+      batch_no,
+      expiry_date,
+      mrp,
+      COALESCE(sales_rate, mrp, 0)::numeric(14,4) AS unit_price,
+      COALESCE(current_stock, 0)::numeric(14,3) AS current_stock
+    FROM product_batches
+    WHERE account_id = $1
+      AND deleted_at IS NULL
+      AND product_id = ANY($2::uuid[])
+      AND COALESCE(is_hold, false) = false
+      AND COALESCE(stockable, true) = true
+      AND expiry_date > CURRENT_DATE
+      AND COALESCE(current_stock, 0) > 0
+    ORDER BY product_id, expiry_date ASC NULLS LAST, created_at DESC
+    `,
+    [wholesalerAccountId, productIds]
+  );
+  const fefoByProduct = new Map((fefoRes.rows || []).map((x) => [String(x.product_id), x]));
+
   const out = [];
+  const qtyByBatch = new Map();
   for (const raw of items) {
     const productId = clean(raw.product_id || raw.productId || raw.catalog_id || raw.catalogId);
     const qty = Math.max(0, Number(raw.qty || raw.quantity || 0) || 0);
+    const requestedBatchId = clean(raw.batch_id || raw.batchId);
     const p = lineByProduct.get(productId);
     if (!p) return fail(400, "VALIDATION_ERROR", "Invalid product.");
     if (!(qty > 0)) return fail(400, "VALIDATION_ERROR", `Quantity must be > 0 for ${p.product_name}.`);
-    const unitPrice = n(p.unit_price);
+
+    let batch = null;
+    if (requestedBatchId) {
+      batch = batchById.get(requestedBatchId) || null;
+      if (!batch) {
+        return fail(400, "VALIDATION_ERROR", `Batch not found for ${p.product_name}.`);
+      }
+      if (String(batch.product_id) !== String(productId)) {
+        return fail(400, "VALIDATION_ERROR", `Batch does not belong to ${p.product_name}.`);
+      }
+      if (batch.is_hold || !batch.stockable) {
+        return fail(400, "VALIDATION_ERROR", `Batch ${batch.batch_no || requestedBatchId} is not sellable.`);
+      }
+      if (batch.expiry_date && new Date(batch.expiry_date) <= new Date(new Date().toDateString())) {
+        return fail(400, "VALIDATION_ERROR", `Batch ${batch.batch_no || requestedBatchId} is expired.`);
+      }
+      if (!(n(batch.current_stock) > 0)) {
+        return fail(409, "INSUFFICIENT_STOCK", `Batch ${batch.batch_no || requestedBatchId} has no stock.`);
+      }
+    } else {
+      batch = fefoByProduct.get(productId) || null;
+    }
+
+    const unitPrice = n(batch?.unit_price);
     if (!(unitPrice > 0)) {
       return fail(400, "VALIDATION_ERROR", `No sellable rate configured for ${p.product_name}. Add a batch with sales rate.`);
+    }
+
+    if (batch?.batch_id) {
+      const prev = qtyByBatch.get(String(batch.batch_id)) || 0;
+      const nextQty = prev + qty;
+      if (n(batch.current_stock) < nextQty) {
+        return fail(
+          409,
+          "INSUFFICIENT_STOCK",
+          `Not enough stock on batch ${batch.batch_no || batch.batch_id} for ${p.product_name}. Available ${n(batch.current_stock)}.`
+        );
+      }
+      qtyByBatch.set(String(batch.batch_id), nextQty);
     }
 
     const gross = unitPrice * qty;
@@ -118,9 +197,11 @@ async function handler(event) {
       product_name: p.product_name,
       drug_name: p.drug_name || null,
       packing: p.packing || null,
+      batch_id: batch?.batch_id || null,
+      batch_no: batch?.batch_no || null,
       ordered_qty: qty,
       unit_price: round2(unitPrice),
-      mrp: p.mrp != null ? round2(p.mrp) : null,
+      mrp: batch?.mrp != null ? round2(batch.mrp) : null,
       discount_percent: retailerDiscount,
       discount_amount: discountAmount,
       taxable_amount: taxableAmount,
@@ -168,9 +249,10 @@ async function handler(event) {
           `
           INSERT INTO order_items (
             order_id, account_id, product_id, product_code, product_name, drug_name, packing,
+            batch_id, batch_no,
             ordered_qty, unit_price, mrp, discount_percent, discount_amount, gst_percent, gst_amount, taxable_amount, line_total
           )
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
           `,
           [
             order.id,
@@ -180,6 +262,8 @@ async function handler(event) {
             it.product_name,
             it.drug_name,
             it.packing,
+            it.batch_id,
+            it.batch_no,
             it.ordered_qty,
             it.unit_price,
             it.mrp,
