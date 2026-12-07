@@ -46,7 +46,45 @@ async function handler(event) {
       [id]
     );
 
-    return ok({ order, items: itemsRs.rows || [] });
+    const items = itemsRs.rows || [];
+    const productIds = [...new Set(items.map((x) => String(x.product_id || "")).filter(Boolean))];
+    const batchesByProduct = new Map();
+    if (productIds.length) {
+      const batchRs = await query(
+        `
+        SELECT
+          id AS batch_id,
+          product_id,
+          batch_no,
+          expiry_date,
+          COALESCE(current_stock, 0)::numeric(14,3) AS current_stock,
+          COALESCE(sales_rate, mrp, 0)::numeric(14,4) AS unit_price,
+          mrp
+        FROM product_batches
+        WHERE account_id = $1
+          AND product_id = ANY($2::uuid[])
+          AND deleted_at IS NULL
+          AND is_hold = false
+          AND stockable = true
+          AND expiry_date > CURRENT_DATE
+          AND COALESCE(current_stock, 0) > 0
+        ORDER BY product_id, expiry_date ASC NULLS LAST
+        `,
+        [perms.accountId, productIds]
+      );
+      for (const b of batchRs.rows || []) {
+        const key = String(b.product_id);
+        if (!batchesByProduct.has(key)) batchesByProduct.set(key, []);
+        batchesByProduct.get(key).push(b);
+      }
+    }
+
+    const enriched = items.map((it) => ({
+      ...it,
+      available_batches: batchesByProduct.get(String(it.product_id)) || []
+    }));
+
+    return ok({ order, items: enriched });
   } catch {
     return fail(500, "INTERNAL_ERROR", "Failed to load wholesaler order view.");
   }

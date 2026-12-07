@@ -347,3 +347,41 @@
     padding: 10px;
   }
 }
+
+.cpd_batchTableWrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cpd_batchTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.cpd_batchTable th,
+.cpd_batchTable td {
+  padding: 10px 8px;
+  text-align: left;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  vertical-align: middle;
+}
+
+.cpd_batchTable th {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--color-text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.cpd_batchNo {
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.cpd_batchMeta {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--color-text-3);
+}

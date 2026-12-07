@@ -1,19 +1,101 @@
 import { AppButton } from "../ui/buttons.jsx";
+import { useEffect, useMemo, useState } from "react";
 import CommonModal from "../CommonModal.jsx";
 import ModalFooterShell from "../ui/ModalFooterShell.jsx";
+import QtyStepper from "../ui/QtyStepper.jsx";
 import { IconPill, IconStore } from "../ui/AppIcons.jsx";
+import { emitToast } from "../../services/toastBus.js";
 import "./OrderCatalogProductDetailsModal.css";
 
-export default function OrderCatalogProductDetailsModal({ open, onClose, row, wholesalerName: wholesalerNameProp }) {
+function n(v) {
+  const x = Number(v);
+  return Number.isFinite(x) ? x : 0;
+}
+
+function fmtDate(v) {
+  const s = String(v || "").slice(0, 10);
+  return s || "—";
+}
+
+function batchesFromRow(row) {
+  const list = Array.isArray(row?.batches) ? row.batches : [];
+  return list
+    .map((b) => ({
+      ...b,
+      batch_id: b.batch_id || b.id,
+      unit_price: n(b.unit_price ?? b.sales_rate),
+      sales_rate: n(b.sales_rate ?? b.unit_price),
+      current_stock: n(b.current_stock)
+    }))
+    .filter((b) => b.batch_id && b.current_stock > 0);
+}
+
+export default function OrderCatalogProductDetailsModal({
+  open,
+  onClose,
+  row,
+  wholesalerName: wholesalerNameProp,
+  initialQtyByBatchId,
+  onAddBatchesToCart
+}) {
   const wholesalerName = wholesalerNameProp || row?.wholesaler_name || "";
-  const addressLines = [
-    row?.wholesaler_address_line1,
-    row?.wholesaler_address_line2,
-    [row?.wholesaler_city, row?.wholesaler_state].filter(Boolean).join(", "),
-    row?.wholesaler_pincode,
-  ].filter(Boolean);
-  const addressText = addressLines.join("\n") || "";
-  const unitPrice = Number(row?.unit_price ?? row?.sales_rate ?? row?.catalog_price ?? 0);
+  const productId = String(row?.product_id || row?.id || "");
+  const [batches, setBatches] = useState([]);
+  const [qtyByBatch, setQtyByBatch] = useState({});
+
+  useEffect(() => {
+    if (!open || !productId) {
+      setBatches([]);
+      setQtyByBatch({});
+      return;
+    }
+    const items = batchesFromRow(row);
+    setBatches(items);
+    const next = {};
+    for (const b of items) {
+      const id = String(b.batch_id || "");
+      const existing = Number(initialQtyByBatchId?.[id] || 0);
+      if (existing > 0) next[id] = existing;
+    }
+    setQtyByBatch(next);
+  }, [open, productId, row, initialQtyByBatchId]);
+
+  const selectedCount = useMemo(
+    () => Object.values(qtyByBatch).filter((q) => Number(q) > 0).length,
+    [qtyByBatch]
+  );
+
+  function setQty(batchId, qty) {
+    const id = String(batchId || "");
+    const max = Math.max(0, Math.floor(n(batches.find((b) => String(b.batch_id) === id)?.current_stock)));
+    const nextQty = Math.max(0, Math.min(max || Number.MAX_SAFE_INTEGER, Math.floor(Number(qty) || 0)));
+    setQtyByBatch((prev) => {
+      const copy = { ...prev };
+      if (nextQty <= 0) delete copy[id];
+      else copy[id] = nextQty;
+      return copy;
+    });
+  }
+
+  function handleAdd() {
+    const lines = [];
+    for (const b of batches) {
+      const id = String(b.batch_id || "");
+      const qty = Number(qtyByBatch[id] || 0);
+      if (!(qty > 0)) continue;
+      lines.push({
+        batch: b,
+        qty,
+        unit_price: n(b.unit_price ?? b.sales_rate)
+      });
+    }
+    if (!lines.length) {
+      emitToast({ type: "error", message: "Select quantity for at least one batch." });
+      return;
+    }
+    onAddBatchesToCart?.(row, lines);
+    onClose?.();
+  }
 
   return (
     <CommonModal
@@ -21,116 +103,112 @@ export default function OrderCatalogProductDetailsModal({ open, onClose, row, wh
       ariaLabel="order-product-details"
       onClose={onClose}
       size="lg"
-      title="Product Details"
+      title="Select batch & quantity"
       footer={
         <ModalFooterShell variant="appActions">
           <AppButton variant="secondary" type="button" onClick={onClose}>
             Close
           </AppButton>
+          {typeof onAddBatchesToCart === "function" ? (
+            <AppButton variant="primary" type="button" onClick={handleAdd} disabled={!selectedCount}>
+              Add to cart{selectedCount ? ` (${selectedCount})` : ""}
+            </AppButton>
+          ) : null}
         </ModalFooterShell>
       }
     >
       <div className="cpd_wrap">
-
-        {/* ── Wholesaler Section ─────────────────────────────── */}
         <div className="cpd_section">
           <div className="cpd_sectionHeader">
             <div className="cpd_sectionIcon cpd_iconBlue">
               <IconStore />
             </div>
-            <span className="cpd_sectionTitle">Wholesaler Details</span>
+            <span className="cpd_sectionTitle">Wholesaler</span>
           </div>
-
           <div className="cpd_grid">
             <div className="cpd_field cpd_span12">
               <div className="cpd_label">Wholesaler Name</div>
-              <div className="cpd_value cpd_valueLarge">{wholesalerName}</div>
-            </div>
-
-            <div className="cpd_field cpd_span6">
-              <div className="cpd_label">Contact Person</div>
-              <div className="cpd_value">{row?.wholesaler_contact_name || ""}</div>
-            </div>
-
-            <div className="cpd_field cpd_span6">
-              <div className="cpd_label">Phone</div>
-              <div className="cpd_value">
-                {`${row?.wholesaler_phone_country_code || ""} ${row?.wholesaler_phone_number || ""}`.trim() || ""}
-              </div>
-            </div>
-
-            <div className="cpd_field cpd_span6">
-              <div className="cpd_label">Email</div>
-              <div className="cpd_value">{row?.wholesaler_email || ""}</div>
-            </div>
-
-            <div className="cpd_field cpd_span6">
-              <div className="cpd_label">GST Number</div>
-              <div className="cpd_value cpd_mono">{row?.wholesaler_gst_number || ""}</div>
-            </div>
-
-            <div className="cpd_field cpd_span12">
-              <div className="cpd_label">Address</div>
-              <div className="cpd_value cpd_multiline">{addressText}</div>
+              <div className="cpd_value cpd_valueLarge">{wholesalerName || "—"}</div>
             </div>
           </div>
         </div>
 
-        {/* ── Product Section ────────────────────────────────── */}
         <div className="cpd_section">
           <div className="cpd_sectionHeader">
             <div className="cpd_sectionIcon cpd_iconGreen">
               <IconPill />
             </div>
-            <span className="cpd_sectionTitle">Product Details</span>
+            <span className="cpd_sectionTitle">Product</span>
           </div>
-
           <div className="cpd_grid">
             <div className="cpd_field cpd_span12">
               <div className="cpd_label">Product Name</div>
-              <div className="cpd_value cpd_valueLarge">{row?.product_name || ""}</div>
+              <div className="cpd_value cpd_valueLarge">{row?.product_name || "—"}</div>
             </div>
-
             <div className="cpd_field cpd_span4">
-              <div className="cpd_label">Product Code</div>
-              <div className="cpd_value cpd_mono">{row?.product_code || ""}</div>
+              <div className="cpd_label">Code</div>
+              <div className="cpd_value cpd_mono">{row?.product_code || "—"}</div>
             </div>
-
             <div className="cpd_field cpd_span4">
-              <div className="cpd_label">Drug Name</div>
-              <div className="cpd_value">{row?.drug_name || ""}</div>
+              <div className="cpd_label">Drug</div>
+              <div className="cpd_value">{row?.drug_name || "—"}</div>
             </div>
-
             <div className="cpd_field cpd_span4">
               <div className="cpd_label">Packing</div>
-              <div className="cpd_value">{row?.packing || ""}</div>
-            </div>
-          </div>
-
-          <div className="cpd_statsRow">
-            <div className="cpd_statChip cpd_chipPrimary">
-              <div className="cpd_statLabel">Sales Rate</div>
-              <div className="cpd_statValue">₹{unitPrice.toFixed(2)}</div>
-            </div>
-            <div className="cpd_statChip">
-              <div className="cpd_statLabel">MRP</div>
-              <div className="cpd_statValue">
-                {row?.mrp == null ? "" : `₹${Number(row?.mrp || 0).toFixed(2)}`}
-              </div>
-            </div>
-            <div className="cpd_statChip">
-              <div className="cpd_statLabel">GST</div>
-              <div className="cpd_statValue">
-                {row?.sales_gst == null ? "" : `${Number(row?.sales_gst || 0)}%`}
-              </div>
-            </div>
-            <div className="cpd_statChip cpd_chipStock">
-              <div className="cpd_statLabel">Current Stock</div>
-              <div className="cpd_statValue">{Number(row?.current_stock || 0)}</div>
+              <div className="cpd_value">{row?.packing || "—"}</div>
             </div>
           </div>
         </div>
 
+        <div className="cpd_section">
+          <div className="cpd_sectionHeader">
+            <span className="cpd_sectionTitle">Available batches</span>
+          </div>
+          {!batches.length ? (
+            <div className="cpd_value">No sellable batches with stock.</div>
+          ) : (
+            <div className="cpd_batchTableWrap">
+              <table className="cpd_batchTable">
+                <thead>
+                  <tr>
+                    <th>Batch</th>
+                    <th>Expiry</th>
+                    <th>Rate</th>
+                    <th>Stock</th>
+                    <th>Order qty</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {batches.map((b) => {
+                    const id = String(b.batch_id || "");
+                    const stock = Math.floor(n(b.current_stock));
+                    const qty = Number(qtyByBatch[id] || 0);
+                    return (
+                      <tr key={id}>
+                        <td>
+                          <div className="cpd_batchNo">{b.batch_no || id.slice(0, 8)}</div>
+                          {b.mrp != null ? <div className="cpd_batchMeta">MRP ₹{n(b.mrp).toFixed(2)}</div> : null}
+                        </td>
+                        <td>{fmtDate(b.expiry_date)}</td>
+                        <td>₹{n(b.unit_price ?? b.sales_rate).toFixed(2)}</td>
+                        <td>{stock}</td>
+                        <td>
+                          <QtyStepper
+                            size="sm"
+                            value={qty}
+                            min={0}
+                            max={stock > 0 ? stock : null}
+                            onChange={(next) => setQty(id, next)}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
     </CommonModal>
   );

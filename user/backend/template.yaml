@@ -2322,6 +2322,19 @@ Resources:
             Path: /wholesaler-links/{wholesalerAccountId}/products
             Method: GET
 
+  WholesalerLinksProductBatchesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/wholesalerLinks/wholesalerProductBatches.handler
+      Events:
+        WholesalerLinksProductBatches:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /wholesaler-links/{wholesalerAccountId}/products/{productId}/batches
+            Method: GET
+
   WholesalerLinksMyConnectionsFunction:
     Type: AWS::Serverless::Function
     Properties:

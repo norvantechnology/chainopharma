@@ -80,8 +80,23 @@ export default function OrdersPage() {
     setDetailLoading(true);
     try {
       const r = isRetailer ? await getOrderById(row.id) : await getWholesalerOrderView(row.id);
-      if (r.status >= 200 && r.status < 300 && r.json?.ok) setDetail(r.json?.data || null);
-      else {
+      if (r.status >= 200 && r.status < 300 && r.json?.ok) {
+        const data = r.json?.data || null;
+        setDetail(data);
+        if (!isRetailer && data?.order?.status === "PENDING") {
+          const next = {};
+          for (const it of data.items || []) {
+            next[it.id] = {
+              accepted_qty: Number(it.ordered_qty || 0),
+              free_qty: Number(it.free_qty || 0),
+              batch_id: it.batch_id || ""
+            };
+          }
+          setOverrides(next);
+        } else {
+          setOverrides({});
+        }
+      } else {
         emitToast({ type: "error", message: parseApiError(r) });
         setSelected(null);
         setDetail(null);
@@ -310,19 +325,51 @@ export default function OrdersPage() {
           {!isRetailer && detail?.order?.status === "PENDING" ? (
             <div className="mfz12 ordAcceptBox">
               <h4>Accept Order</h4>
-              {(detail?.items || []).map((it) => (
-                <div key={it.id} className="ordOverrideRow">
-                  <div>{it.product_name}</div>
-                  <input
-                    className="mfzInput"
-                    placeholder="Accepted qty"
-                    value={overrides[it.id]?.accepted_qty ?? it.ordered_qty}
-                    onChange={(e) => setOverride(it.id, "accepted_qty", e.target.value)}
-                  />
-                  <input className="mfzInput" placeholder="Free qty" value={overrides[it.id]?.free_qty ?? it.free_qty ?? 0} onChange={(e) => setOverride(it.id, "free_qty", e.target.value)} />
-                  <input className="mfzInput" placeholder="Batch id (optional)" value={overrides[it.id]?.batch_id || ""} onChange={(e) => setOverride(it.id, "batch_id", e.target.value)} />
-                </div>
-              ))}
+              {(detail?.items || []).map((it) => {
+                const batches = Array.isArray(it.available_batches) ? it.available_batches : [];
+                const selectedBatch = overrides[it.id]?.batch_id ?? it.batch_id ?? "";
+                return (
+                  <div key={it.id} className="ordOverrideRow">
+                    <div>
+                      <div style={{ fontWeight: 800 }}>{it.product_name}</div>
+                      <div style={{ fontSize: 12, color: "var(--color-text-3)" }}>
+                        Ordered {Number(it.ordered_qty || 0)}
+                        {it.batch_no ? ` · Requested batch ${it.batch_no}` : ""}
+                      </div>
+                    </div>
+                    <input
+                      className="mfzInput"
+                      placeholder="Accepted qty"
+                      value={overrides[it.id]?.accepted_qty ?? it.ordered_qty}
+                      onChange={(e) => setOverride(it.id, "accepted_qty", e.target.value)}
+                    />
+                    <input
+                      className="mfzInput"
+                      placeholder="Free qty"
+                      value={overrides[it.id]?.free_qty ?? it.free_qty ?? 0}
+                      onChange={(e) => setOverride(it.id, "free_qty", e.target.value)}
+                    />
+                    <select
+                      className="mfzInput"
+                      value={selectedBatch || ""}
+                      onChange={(e) => setOverride(it.id, "batch_id", e.target.value)}
+                    >
+                      <option value="">Auto (FEFO)</option>
+                      {batches.map((b) => (
+                        <option key={b.batch_id || b.id} value={b.batch_id || b.id}>
+                          {(b.batch_no || String(b.batch_id || "").slice(0, 8)) +
+                            ` · Exp ${String(b.expiry_date || "").slice(0, 10)} · Stock ${Number(b.current_stock || 0)}`}
+                        </option>
+                      ))}
+                      {selectedBatch && !batches.some((b) => String(b.batch_id || b.id) === String(selectedBatch)) ? (
+                        <option value={selectedBatch}>
+                          Requested {it.batch_no || String(selectedBatch).slice(0, 8)}
+                        </option>
+                      ) : null}
+                    </select>
+                  </div>
+                );
+              })}
               <textarea className="mfzTextarea" placeholder="Wholesaler notes" value={acceptNotes} onChange={(e) => setAcceptNotes(e.target.value)} />
               <div className="ordActions">
                 <input className="mfzInput" placeholder="Rejection reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
