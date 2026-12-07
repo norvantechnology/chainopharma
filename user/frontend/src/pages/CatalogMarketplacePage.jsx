@@ -3,12 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import AppShell from "../layouts/AppShell.jsx";
 import CommonTable from "../components/CommonTable.jsx";
-import CommonModal from "../components/CommonModal.jsx";
-import ModalFooterShell from "../components/ui/ModalFooterShell.jsx";
 import { IconPlaceOrder } from "../components/ui/AppIcons.jsx";
 import OrderPlaceWizardModal from "../components/orders/OrderPlaceWizardModal.jsx";
 import OrderCatalogProductDetailsModal from "../components/orders/OrderCatalogProductDetailsModal.jsx";
-import QtyStepper from "../components/ui/QtyStepper.jsx";
 import { readAuth } from "../services/authStorage.js";
 import { isRetailerAuth } from "../utils/businessRole.js";
 import { emitToast } from "../services/toastBus.js";
@@ -37,8 +34,6 @@ export default function CatalogMarketplacePage() {
   const [cartWholesalerId, setCartWholesalerId] = useState("");
   const [openRetailerDetail, setOpenRetailerDetail] = useState(false);
   const [selectedRetailerRow, setSelectedRetailerRow] = useState(null);
-  const [qtyPick, setQtyPick] = useState({ open: false, row: null });
-  const [qtyPickValue, setQtyPickValue] = useState(1);
 
   const activeWholesaler = useMemo(
     () => wholesalers.find((w) => String(w.wholesaler_account_id || "") === String(wholesalerId || "")) || null,
@@ -81,16 +76,21 @@ export default function CatalogMarketplacePage() {
     }
     const br = await listWholesalerProducts(nextWh, { search: search || undefined, limit: 200 });
     if (br.status >= 200 && br.status < 300 && br.json?.ok) {
-      const products = (br.json?.data?.items || []).map((p) => ({
-        ...p,
-        id: p.product_id || p.id,
-        product_id: p.product_id || p.id,
-        unit_price: unitPriceOf(p),
-        sales_rate: unitPriceOf(p),
-        retailer_discount_percent: Number(
-          br.json?.data?.link?.discount_percent ?? p.retailer_discount_percent ?? 0
-        )
-      }));
+      const products = (br.json?.data?.items || []).map((p) => {
+        const batches = Array.isArray(p.batches) ? p.batches : [];
+        return {
+          ...p,
+          id: p.product_id || p.id,
+          product_id: p.product_id || p.id,
+          unit_price: unitPriceOf(p),
+          sales_rate: unitPriceOf(p),
+          batch_count: Number(p.batch_count ?? batches.length) || 0,
+          batches,
+          retailer_discount_percent: Number(
+            br.json?.data?.link?.discount_percent ?? p.retailer_discount_percent ?? 0
+          )
+        };
+      });
       setRows(products);
     } else if (br.status !== 401) {
       emitToast({ type: "error", message: parseApiError(br) });
@@ -108,7 +108,8 @@ export default function CatalogMarketplacePage() {
     const m = new Map();
     for (const ln of cartLines) {
       if (String(ln.wholesalerAccountId || "") !== String(wholesalerId || "")) continue;
-      m.set(String(ln.row?.id || ""), Number(ln.qty || 0));
+      const productId = String(ln.row?.product_id || ln.row?.id || "");
+      m.set(productId, (m.get(productId) || 0) + Number(ln.qty || 0));
     }
     return m;
   }, [cartLines, wholesalerId]);
@@ -119,41 +120,72 @@ export default function CatalogMarketplacePage() {
     [cartLines, wholesalerId]
   );
 
-  function setCartQty(row, qty) {
-    const id = String(row.id || "");
-    const min = Math.max(1, Number(row.min_order_qty || 1) || 1);
-    const nextQty = Math.max(min, Number(qty || min) || min);
+  const initialQtyByBatchIdForSelected = useMemo(() => {
+    const productId = String(selectedRetailerRow?.product_id || selectedRetailerRow?.id || "");
+    const out = {};
+    for (const ln of cartLines) {
+      if (String(ln.wholesalerAccountId || "") !== String(wholesalerId || "")) continue;
+      if (String(ln.row?.product_id || "") !== productId) continue;
+      const batchId = String(ln.row?.batch_id || "");
+      if (!batchId) continue;
+      out[batchId] = Number(ln.qty || 0);
+    }
+    return out;
+  }, [cartLines, selectedRetailerRow, wholesalerId]);
+
+  function cartLineKey(productId, batchId) {
+    return `${String(productId || "")}::${String(batchId || "")}`;
+  }
+
+  function addBatchesToCart(productRow, batchLines) {
+    const productId = String(productRow?.product_id || productRow?.id || "");
+    if (!productId) return;
     setCartWholesalerId(String(wholesalerId || ""));
     setCartLines((prev) => {
       const others = (prev || []).filter(
         (ln) =>
           !(
             String(ln.wholesalerAccountId || "") === String(wholesalerId || "") &&
-            String(ln.row?.id || "") === id
+            String(ln.row?.product_id || "") === productId
           )
       );
-      return [...others, { row, qty: nextQty, wholesalerAccountId: String(wholesalerId || "") }];
+      const next = [...others];
+      for (const bl of batchLines || []) {
+        const batchId = String(bl.batch?.batch_id || bl.batch?.id || "");
+        const qty = Math.max(0, Number(bl.qty || 0) || 0);
+        if (!batchId || !(qty > 0)) continue;
+        next.push({
+          wholesalerAccountId: String(wholesalerId || ""),
+          qty,
+          row: {
+            id: cartLineKey(productId, batchId),
+            product_id: productId,
+            product_code: productRow.product_code,
+            product_name: productRow.product_name,
+            drug_name: productRow.drug_name,
+            packing: productRow.packing,
+            sales_gst: productRow.sales_gst,
+            retailer_discount_percent: productRow.retailer_discount_percent,
+            min_order_qty: 1,
+            max_order_qty: Math.floor(Number(bl.batch?.current_stock || 0)) || null,
+            batch_id: batchId,
+            batch_no: bl.batch?.batch_no || null,
+            expiry_date: bl.batch?.expiry_date || null,
+            mrp: bl.batch?.mrp ?? productRow.mrp,
+            unit_price: Number(bl.unit_price ?? bl.batch?.unit_price ?? bl.batch?.sales_rate ?? 0),
+            sales_rate: Number(bl.unit_price ?? bl.batch?.unit_price ?? bl.batch?.sales_rate ?? 0),
+            current_stock: bl.batch?.current_stock
+          }
+        });
+      }
+      return next;
     });
+    emitToast({ type: "success", message: "Added to cart." });
   }
 
-  function removeFromCart(productId) {
-    const id = String(productId || "");
-    setCartLines((prev) =>
-      (prev || []).filter(
-        (ln) =>
-          !(
-            String(ln.wholesalerAccountId || "") === String(wholesalerId || "") &&
-            String(ln.row?.id || "") === id
-          )
-      )
-    );
-  }
-
-  function openQtyPicker(row) {
-    const min = Math.max(1, Number(row?.min_order_qty || 1) || 1);
-    const existing = qtyByProductId.get(String(row.id));
-    setQtyPick({ open: true, row });
-    setQtyPickValue(existing && existing > 0 ? existing : min);
+  function openBatchPicker(row) {
+    setSelectedRetailerRow(row);
+    setOpenRetailerDetail(true);
   }
 
   function openCart() {
@@ -216,31 +248,14 @@ export default function CatalogMarketplacePage() {
     },
     {
       id: "qty",
-      header: "Qty",
+      header: "In cart",
       align: "center",
       mobilePriority: 2,
       sortable: false,
       render: (r) => {
-        const id = String(r.id || "");
-        const min = Math.max(1, Number(r.min_order_qty || 1) || 1);
-        const rawMax = r.max_order_qty == null || r.max_order_qty === "" ? null : Number(r.max_order_qty || 0);
-        const max = rawMax != null && rawMax > 0 ? rawMax : null;
-        const v = qtyByProductId.get(id) || 0;
-        if (!v) return <span style={{ color: "var(--color-text-4)", fontWeight: 800 }} />;
-        return (
-          <div className="cmpQtyStepperWrap" onClick={(e) => e.stopPropagation()}>
-            <QtyStepper
-              size="sm"
-              value={v}
-              min={min}
-              max={max}
-              onChange={(next) => {
-                if (next <= 0) removeFromCart(id);
-                else setCartQty(r, next);
-              }}
-            />
-          </div>
-        );
+        const v = qtyByProductId.get(String(r.product_id || r.id || "")) || 0;
+        if (!v) return <span style={{ color: "var(--color-text-4)", fontWeight: 800 }}>—</span>;
+        return <span style={{ fontWeight: 800 }}>{v}</span>;
       }
     },
     {
@@ -260,13 +275,13 @@ export default function CatalogMarketplacePage() {
           size="sm"
           variant="secondary"
           iconOnly
-          aria-label="Place order"
+          aria-label="Select batch"
           icon={<IconPlaceOrder />}
-          title="Place order"
+          title="Select batch"
           className="cmpOrderRowAction"
           onClick={(e) => {
             e.stopPropagation();
-            openQtyPicker(r);
+            openBatchPicker(r);
           }}
         />
       )
@@ -339,62 +354,18 @@ export default function CatalogMarketplacePage() {
             rows={rows}
             getRowId={(r) => r.id}
             columns={columns}
-            onRowClick={(row) => {
-              setSelectedRetailerRow(row);
-              setOpenRetailerDetail(true);
-            }}
+            onRowClick={(row) => openBatchPicker(row)}
           />
         </div>
       </div>
-
-      <CommonModal
-        open={qtyPick.open}
-        onClose={() => setQtyPick({ open: false, row: null })}
-        title="Select quantity"
-        footer={
-          <ModalFooterShell variant="appActions">
-            <AppButton variant="secondary" type="button" onClick={() => setQtyPick({ open: false, row: null })}>
-              Cancel
-            </AppButton>
-            <AppButton
-              variant="primary"
-              type="button"
-              onClick={() => {
-                if (qtyPick.row) setCartQty(qtyPick.row, qtyPickValue);
-                setQtyPick({ open: false, row: null });
-              }}
-            >
-              Add to cart
-            </AppButton>
-          </ModalFooterShell>
-        }
-      >
-        <div className="cmpCatalogQtyPick">
-          <p className="cmpCatalogQtyPickProduct">{qtyPick.row?.product_name || "Product"}</p>
-          <div className="cmpCatalogQtyPickStepper">
-            <QtyStepper
-              value={qtyPickValue}
-              min={Math.max(1, Number(qtyPick.row?.min_order_qty || 1) || 1)}
-              max={
-                qtyPick.row?.max_order_qty == null || qtyPick.row?.max_order_qty === ""
-                  ? null
-                  : Number(qtyPick.row.max_order_qty)
-              }
-              onChange={setQtyPickValue}
-            />
-          </div>
-          <p className="cmpCatalogQtyPickLimits">
-            Rate ₹{unitPriceOf(qtyPick.row).toFixed(2)}
-            {qtyPick.row?.packing ? ` · ${qtyPick.row.packing}` : ""}
-          </p>
-        </div>
-      </CommonModal>
 
       <OrderCatalogProductDetailsModal
         open={openRetailerDetail}
         onClose={() => setOpenRetailerDetail(false)}
         row={selectedRetailerRow}
         wholesalerName={activeWholesaler?.wholesaler_name}
+        initialQtyByBatchId={initialQtyByBatchIdForSelected}
+        onAddBatchesToCart={addBatchesToCart}
       />
 
       <OrderPlaceWizardModal

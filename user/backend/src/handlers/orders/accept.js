@@ -143,7 +143,30 @@ async function handler(event) {
         const freeQty = Math.max(0, Number(ov?.free_qty ?? ov?.freeQty ?? it.free_qty ?? 0) || 0);
         if (!(acceptQty > 0)) continue;
 
-        let batchId = clean(ov?.batch_id || ov?.batchId);
+        // Prefer wholesaler override → retailer-requested batch → FEFO
+        let batchId = clean(ov?.batch_id || ov?.batchId) || clean(it.batch_id) || "";
+        if (batchId) {
+          const check = await q(
+            `
+            SELECT id
+            FROM product_batches
+            WHERE id = $1
+              AND account_id = $2
+              AND product_id = $3
+              AND deleted_at IS NULL
+              AND is_hold = false
+              AND stockable = true
+              AND current_stock >= $4
+              AND expiry_date > current_date
+            LIMIT 1
+            `,
+            [batchId, perms.accountId, it.product_id, acceptQty + freeQty]
+          );
+          if (!check.rows?.[0]) {
+            // Requested batch no longer usable — fall back to FEFO
+            batchId = "";
+          }
+        }
         if (!batchId) {
           const b = await q(
             `
