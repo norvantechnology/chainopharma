@@ -22,8 +22,10 @@ async function getPurchaseInvoicePrintDoc({ accountId, invoiceId }) {
   if (!invoice) return null;
 
   const items = await query(
-    `SELECT pii.*
+    `SELECT pii.*,
+            COALESCE(NULLIF(TRIM(pii.hsn_code), ''), NULLIF(TRIM(p.hsn_code), '')) AS hsn_code
      FROM purchase_invoice_items pii
+     LEFT JOIN products p ON p.id = pii.product_id AND p.account_id = pii.account_id
      WHERE pii.purchase_invoice_id = $1 AND pii.account_id = $2
      ORDER BY pii.created_at ASC`,
     [invoiceId, accountId]

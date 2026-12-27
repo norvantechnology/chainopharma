@@ -186,7 +186,7 @@ async function handler(event) {
 
     const hsnRs = await query(
       `SELECT
-         COALESCE(NULLIF(TRIM(p.hsn_code), ''), 'UNKNOWN') AS hsn_code,
+         COALESCE(NULLIF(TRIM(sii.hsn_code), ''), NULLIF(TRIM(p.hsn_code), ''), 'UNKNOWN') AS hsn_code,
          COALESCE(sii.gst_percent, 0)::numeric(8,2) AS gst_percent,
          COALESCE(SUM(sii.qty), 0)::numeric(14,3) AS qty,
          COALESCE(SUM(sii.taxable_amount), 0)::numeric(14,2) AS taxable,
@@ -249,7 +249,7 @@ async function handler(event) {
         "Working paper from local sales data (not GST portal JSON).",
         "IGST is typically 0 in this system (CGST/SGST 50-50 split).",
         "Place of supply is not stored.",
-        "HSN taken from product master (may be UNKNOWN)."
+        "HSN taken from the sales line, then the product master (may be UNKNOWN)."
       ]
     });
   } catch (e) {

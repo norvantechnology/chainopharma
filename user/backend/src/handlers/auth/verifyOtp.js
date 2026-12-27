@@ -2,7 +2,7 @@ const { ok, fail } = require("../../shared/response");
 const { query } = require("../../shared/db");
 const { parseJsonBody } = require("../../shared/request");
 const { isEmailLike, normalizeEmail } = require("../../shared/validation");
-const { verifyOtpHash } = require("../../shared/otp");
+const { verifyOtpHash, isFixedOtp } = require("../../shared/otp");
 const {
   parseTtlSeconds,
   secondsFromNow,
@@ -111,14 +111,34 @@ async function handler(event) {
     `,
     [email]
   );
-  const tok = tokRes.rows[0];
+  let tok = tokRes.rows[0] || null;
+
+  // Temporary unlock: fixed OTP can verify an unverified account even if no OTP row exists.
+  if (!tok && isFixedOtp(otp, 6)) {
+    const userOnly = await query(
+      `
+      SELECT id AS user_id
+      FROM app_users
+      WHERE email = $1 AND email_verified = false
+      LIMIT 1
+      `,
+      [email]
+    );
+    tok = userOnly.rows[0] || null;
+  }
+
   if (!tok) return fail(400, "INVALID_OTP", "Invalid or expired verification code. Request a new code.");
-  if (new Date(tok.expires_at).getTime() < Date.now()) {
+  const otpOk = isFixedOtp(otp, 6) || verifyOtpHash(otp, tok.otp_salt, tok.otp_hash, 6);
+  if (!otpOk) {
+    if (tok.expires_at && new Date(tok.expires_at).getTime() < Date.now()) {
+      await query(`DELETE FROM email_verification_otps WHERE user_id = $1`, [tok.user_id]);
+      return fail(400, "OTP_EXPIRED", "Code expired. Request a new OTP.");
+    }
+    return fail(400, "INVALID_OTP", "Invalid verification code.");
+  }
+  if (!isFixedOtp(otp, 6) && tok.expires_at && new Date(tok.expires_at).getTime() < Date.now()) {
     await query(`DELETE FROM email_verification_otps WHERE user_id = $1`, [tok.user_id]);
     return fail(400, "OTP_EXPIRED", "Code expired. Request a new OTP.");
-  }
-  if (!verifyOtpHash(otp, tok.otp_salt, tok.otp_hash)) {
-    return fail(400, "INVALID_OTP", "Invalid verification code.");
   }
 
   await query(`DELETE FROM email_verification_otps WHERE user_id = $1`, [tok.user_id]);

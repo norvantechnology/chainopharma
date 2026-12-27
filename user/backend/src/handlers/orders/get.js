@@ -2,7 +2,7 @@ const { ok, fail } = require("../../shared/response");
 const { requirePermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
 const { query } = require("../../shared/db");
-const { clean } = require("./_common");
+const { clean, enrichOrderItemsAndSummary } = require("./_common");
 
 async function handler(event) {
   const auth = await requirePermission(event, "ORDERS", "VIEW");
@@ -36,7 +36,7 @@ async function handler(event) {
       `,
       [id]
     );
-    return ok({ order, items: items.rows || [] });
+    return ok(enrichOrderItemsAndSummary(order, items.rows || []));
   } catch {
     return fail(500, "INTERNAL_ERROR", "Failed to load order.");
   }

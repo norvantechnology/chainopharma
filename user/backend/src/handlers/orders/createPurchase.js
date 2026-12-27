@@ -105,8 +105,19 @@ async function handler(event) {
       let invTotal = 0;
 
       const itemRs = await q(`SELECT * FROM order_items WHERE order_id = $1 ORDER BY created_at ASC`, [orderId]);
-      for (const it of itemRs.rows || []) {
-        const qtyDefault = Number(it.accepted_qty || it.ordered_qty || 0);
+      const orderItems = itemRs.rows || [];
+      let totalReceivedQty = 0;
+      for (const it of orderItems) {
+        const qtyDefault = it.accepted_qty != null ? Number(it.accepted_qty) : Number(it.ordered_qty || 0);
+        const qty = receivedMap.has(String(it.id)) ? Number(receivedMap.get(String(it.id)) || 0) : qtyDefault;
+        totalReceivedQty += qty;
+      }
+      if (!(totalReceivedQty > 0)) {
+        return { err: fail(400, "VALIDATION_ERROR", "At least one item must have received quantity > 0.") };
+      }
+
+      for (const it of orderItems) {
+        const qtyDefault = it.accepted_qty != null ? Number(it.accepted_qty) : Number(it.ordered_qty || 0);
         const qty = receivedMap.has(String(it.id)) ? Number(receivedMap.get(String(it.id)) || 0) : qtyDefault;
         if (!(qty > 0)) continue;
         const freeQty = Math.max(0, Number(it.free_qty || 0) || 0);
@@ -216,10 +227,6 @@ async function handler(event) {
         invDiscount = round2(invDiscount + discountAmount);
         invGst = round2(invGst + gstAmount);
         invTotal = round2(invTotal + lineTotal);
-        await q(
-          `UPDATE product_batches SET current_stock = current_stock + $2, current_free_stock = current_free_stock + $3, updated_at = now() WHERE id = $1`,
-          [batch.id, qty, freeQty]
-        );
         await q(
           `
           INSERT INTO inventory_txns (account_id, batch_id, txn_type, qty, free_qty, note, ref_type, ref_id, created_by_user_id)

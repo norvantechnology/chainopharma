@@ -15,9 +15,10 @@ function cleanEmail(s) {
 }
 
 function partyName(inv) {
-  if (inv?.division_label || inv?.division_name)
-    return `${inv.division_label || inv.division_name || ""}${inv.division_mfg_name ? ` (${inv.division_mfg_name})` : ""}`.trim();
-  return String(inv?.vendor_name || "").trim();
+  const party = String(inv?.vendor_name || "").trim();
+  const division = `${inv?.division_label || inv?.division_name || ""}${inv?.division_mfg_name ? ` (${inv.division_mfg_name})` : ""}`.trim();
+  if (party && division) return `${party} / ${division}`;
+  return party || division;
 }
 
 /**
@@ -60,7 +61,7 @@ async function handler(event) {
       results.push({
         id: invoiceId,
         status: "no_party_email",
-        message: "This invoice has no linked vendor (division-only). Add a vendor purchase or enter supplier email on a vendor record.",
+        message: "This invoice has no linked party. Select a party on the purchase invoice, then add the party email.",
         partyName: partyName(inv)
       });
       // eslint-disable-next-line no-continue

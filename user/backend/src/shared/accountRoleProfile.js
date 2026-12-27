@@ -11,10 +11,10 @@ function roleVisibility(roleCode) {
   const wholesalerOnly = new Set([
     "MANUFACTURERS",
     "MFG_COMPANIES",
-    "DIVISIONS",
     "DIVISION_PAYMENTS"
   ]);
-  const retailerOnly = new Set(["VENDORS", "PRESCRIPTIONS"]);
+  // Party (VENDORS) and Divisions are used on purchase for both roles.
+  const retailerOnly = new Set(["PRESCRIPTIONS"]);
   return {
     role,
     isResourceVisible(resource) {

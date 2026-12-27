@@ -1,10 +1,16 @@
 import { daysUntil } from "./format.js";
+import { formatExpiryMonthYear } from "./expiryMonth.js";
 
 /** Whole days until expiry (negative = expired). `null` if date invalid. */
 export function batchExpiryDaysRemaining(dateStr) {
   const ymd = String(dateStr || "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
   return daysUntil(ymd);
+}
+
+/** Batch expiry shown as MM/YYYY. */
+export function formatBatchExpiryMonthYear(dateStr) {
+  return formatExpiryMonthYear(dateStr);
 }
 
 /** Short label for tables and dropdowns: "45d left", "today", "3d ago". */

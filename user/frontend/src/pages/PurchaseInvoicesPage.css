@@ -197,6 +197,7 @@
 .piItemsTable tbody td:nth-child(1) { width: 42px; }
 .piItemsTable thead th:nth-child(2),
 .piItemsTable tbody td:nth-child(2) { width: 320px; }
+.piItemsTable tbody td:nth-child(2) .raInput { margin-top: 6px; }
 .piItemsTable thead th:nth-child(3),
 .piItemsTable tbody td:nth-child(3) { width: 380px; }
 .piItemsTable thead th:nth-child(4),

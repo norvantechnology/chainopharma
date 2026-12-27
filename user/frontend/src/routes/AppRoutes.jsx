@@ -121,16 +121,22 @@ export function AppRoutes() {
       <Route
         path="/divisions"
         element={
-          !authed ? <Navigate to="/login" replace /> : mustChange ? <Navigate to="/first-login-change-password" replace /> : approvalGate ? <Navigate to="/approval" replace /> : isRetailerAuth(readAuth()) ? <Navigate to="/vendors" replace /> : <DivisionsPage />
+          !authed ? <Navigate to="/login" replace /> : mustChange ? <Navigate to="/first-login-change-password" replace /> : approvalGate ? <Navigate to="/approval" replace /> : isRetailerAuth(readAuth()) ? <Navigate to="/parties" replace /> : <DivisionsPage />
+        }
+      />
+      <Route
+        path="/parties"
+        element={
+          !authed ? <Navigate to="/login" replace /> : mustChange ? <Navigate to="/first-login-change-password" replace /> : approvalGate ? <Navigate to="/approval" replace /> : <VendorsPage />
         }
       />
       <Route
         path="/vendors"
         element={
-          !authed ? <Navigate to="/login" replace /> : mustChange ? <Navigate to="/first-login-change-password" replace /> : approvalGate ? <Navigate to="/approval" replace /> : <VendorsPage />
+          !authed ? <Navigate to="/login" replace /> : mustChange ? <Navigate to="/first-login-change-password" replace /> : approvalGate ? <Navigate to="/approval" replace /> : <Navigate to="/parties" replace />
         }
       />
-      <Route path="/suppliers" element={<Navigate to="/vendors" replace />} />
+      <Route path="/suppliers" element={<Navigate to="/parties" replace />} />
       <Route path="/supplier-payments" element={<Navigate to="/division-payments" replace />} />
       <Route
         path="/my-catalog"

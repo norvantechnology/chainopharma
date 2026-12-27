@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import AppShell from "../layouts/AppShell.jsx";
 import { onAuthChanged, readAuth, saveAuthUser } from "../services/authStorage.js";
 import DocumentUploadField from "../components/DocumentUploadField.jsx";
+import CommonSelectField from "../components/CommonSelectField.jsx";
 import { updateMe } from "../services/userService.js";
 import "./ProfileSettingsPage.css";
 import { IconPsBell, IconPsBuilding, IconPsCalendar, IconPsCheck, IconPsChevronDown, IconPsFileText, IconPsFolder, IconPsMail, IconPsMapPin, IconPsPencil, IconPsPhone, IconPsSettings, IconPsUser } from "../components/ui/AppIcons.jsx";
@@ -229,19 +230,17 @@ export default function ProfileSettingsPage() {
               <div className="form-grid cols-phone mt-16">
                 <div className="form-field">
                   <label className="form-label">Code</label>
-                  <select
-                    className="form-select"
+                  <CommonSelectField
                     value={ccValue}
                     disabled={busy}
-                    onChange={(e) => setForm((p) => ({ ...p, phoneCountryCode: e.target.value }))}
-                  >
-                    {ccList.map((v) => (
-                      <option key={v} value={v}>
-                        {v === "+91" ? "🇮🇳 " : v === "+1" ? "🇺🇸 " : v === "+44" ? "🇬🇧 " : ""}
-                        {v}
-                      </option>
-                    ))}
-                  </select>
+                    includePlaceholder={false}
+                    ariaLabel="Phone country code"
+                    options={ccList.map((v) => ({
+                      value: v,
+                      label: `${v === "+91" ? "🇮🇳 " : v === "+1" ? "🇺🇸 " : v === "+44" ? "🇬🇧 " : ""}${v}`
+                    }))}
+                    onChange={(v) => setForm((p) => ({ ...p, phoneCountryCode: v }))}
+                  />
                   {!phoneCcOk ? <div className="psInlineErr">Use format like +91</div> : null}
                 </div>
                 <div className="form-field">

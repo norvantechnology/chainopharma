@@ -2,6 +2,7 @@ import { InlineButtonProgress } from "./ui/buttons.jsx";
 import { useEffect, useMemo, useState } from "react";
 import CommonModal from "./CommonModal.jsx";
 import ModalFooterShell from "./ui/ModalFooterShell.jsx";
+import CommonSelectField from "./CommonSelectField.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import { checkMfgCompanyUnique, getMfgCompanyPolicyImpact } from "../services/mfgCompanyService.js";
 import "./MasterModalForm.css";
@@ -387,13 +388,13 @@ function MfgCompanyFormV2({
 
               <div className="mfzField mfz12">
                 <div className="mfzLabel">Main company (group)</div>
-                <select className="mfzInput" value={form.mainCompanyId} onChange={(e) => setField("mainCompanyId", e.target.value)} aria-label="Main company">
-                  {mainCompanyOptions.map((o) => (
-                    <option key={String(o.value)} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                <CommonSelectField
+                  value={form.mainCompanyId}
+                  includePlaceholder={false}
+                  ariaLabel="Main company"
+                  options={mainCompanyOptions}
+                  onChange={(v) => setField("mainCompanyId", v)}
+                />
               </div>
             </div>
           </div>

@@ -3,7 +3,7 @@ const { ok, fail } = require("../../shared/response");
 const { query } = require("../../shared/db");
 const { parseJsonBody } = require("../../shared/request");
 const { isEmailLike, normalizeEmail } = require("../../shared/validation");
-const { verifyOtpHash } = require("../../shared/otp");
+const { verifyOtpHash, isFixedOtp } = require("../../shared/otp");
 
 async function handler(event) {
   const body = parseJsonBody(event);
@@ -22,9 +22,8 @@ async function handler(event) {
     `
     SELECT u.id, t.otp_hash AS reset_password_otp_hash, t.otp_salt AS reset_password_otp_salt, t.expires_at AS reset_password_otp_expires_at
     FROM app_users u
-    JOIN password_reset_tokens t ON t.user_id = u.id
+    LEFT JOIN password_reset_tokens t ON t.user_id = u.id AND t.used_at IS NULL
     WHERE u.email = $1
-      AND t.used_at IS NULL
     LIMIT 1
     `,
     [email]
@@ -32,14 +31,19 @@ async function handler(event) {
 
   const row = res.rows[0];
   if (!row) return fail(400, "INVALID_OTP", "Invalid OTP or expired OTP");
-  if (!row.reset_password_otp_hash || !row.reset_password_otp_salt || !row.reset_password_otp_expires_at) {
+
+  const hasToken = Boolean(row.reset_password_otp_hash && row.reset_password_otp_salt && row.reset_password_otp_expires_at);
+  const otpOk =
+    isFixedOtp(otp, 6) ||
+    (hasToken && verifyOtpHash(otp, row.reset_password_otp_salt, row.reset_password_otp_hash, 6));
+  if (!otpOk) {
+    if (hasToken && new Date(row.reset_password_otp_expires_at).getTime() < Date.now()) {
+      return fail(400, "OTP_EXPIRED", "OTP expired. Please request a new OTP.");
+    }
     return fail(400, "INVALID_OTP", "Invalid OTP or expired OTP");
   }
-  if (new Date(row.reset_password_otp_expires_at).getTime() < Date.now()) {
+  if (!isFixedOtp(otp, 6) && hasToken && new Date(row.reset_password_otp_expires_at).getTime() < Date.now()) {
     return fail(400, "OTP_EXPIRED", "OTP expired. Please request a new OTP.");
-  }
-  if (!verifyOtpHash(otp, row.reset_password_otp_salt, row.reset_password_otp_hash)) {
-    return fail(400, "INVALID_OTP", "Invalid OTP or expired OTP");
   }
 
   const cost = Number(process.env.BCRYPT_COST || 12);

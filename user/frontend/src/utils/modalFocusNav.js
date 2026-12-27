@@ -54,7 +54,7 @@ export function scrollModalFieldIntoView(el) {
 export function getModalFocusableElements(modalEl, buttonDataAttr) {
   if (!modalEl) return [];
   const btnPart = buttonDataAttr ? `, button:not([disabled])[${buttonDataAttr}]` : "";
-  const selector = `input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])${btnPart}`;
+  const selector = `input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [data-csf-trigger]:not([disabled])${btnPart}`;
   const list = Array.from(modalEl.querySelectorAll(selector)).filter((el) => {
     if (el.tabIndex === -1) return false;
     const style = window.getComputedStyle(el);

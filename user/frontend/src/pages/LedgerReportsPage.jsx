@@ -8,7 +8,7 @@ import "./MergedReportsPage.css";
 
 const ALL_TABS = [
   { id: "customer", label: "Customer Ledger", perm: () => can("CUSTOMERS", "VIEW") },
-  { id: "supplier", label: "Supplier Ledger", perm: () => can("VENDORS", "VIEW") }
+  { id: "supplier", label: "Party Ledger", perm: () => can("VENDORS", "VIEW") }
 ];
 
 export default function LedgerReportsPage() {

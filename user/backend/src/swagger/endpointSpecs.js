@@ -494,21 +494,30 @@ module.exports = {
   // ── Product batches ─────────────────────────────────────────────────────
   "GET /api/product-batches": {
     tags: ["Product Batches"],
-    summary: "List product batches",
+    summary: "List product batches (own inventory or linked wholesaler product)",
+    description:
+      "Without product_id: lists the authenticated account’s own batches.\n\n" +
+      "With product_id: returns batches for that product. If the product belongs to a wholesaler and the caller is a retailer with an ACTIVE link, returns the wholesaler’s sellable lots (not on hold, stockable, expiry after today, stock > 0).\n\n" +
+      "Supports page/limit pagination. Pass sellable=1 to force sellable filters on own inventory too.",
     query: {
       key: { type: "string", description: "Search alias (same as q / search)" },
-      page: { type: "integer" },
-      limit: { type: "integer" },
+      page: { type: "integer", minimum: 1, example: 1 },
+      limit: { type: "integer", minimum: 1, maximum: 200, example: 50 },
       product_id: {
         type: "string",
         format: "uuid",
-        description: "Filter by product UUID. Aliases: productId, product, id (mobile)."
+        description: "Filter by product UUID (own or ACTIVE-linked wholesaler). Aliases: productId, product, id (mobile)."
       },
       productId: { type: "string", format: "uuid" },
       id: {
         type: "string",
         format: "uuid",
         description: "Mobile alias for product_id — filter batches belonging to this product."
+      },
+      sellable: {
+        type: "string",
+        example: "1",
+        description: "If true/1, only sellable lots (not hold, stockable, unexpired, stock > 0). Always on for linked wholesaler products."
       },
       batch_id: { type: "string", format: "uuid", description: "Filter to a single batch row" },
       search: { type: "string" },
@@ -1725,7 +1734,7 @@ module.exports = {
     tags: ["Wholesaler Links"],
     summary: "Products of an accepted wholesaler (retailer)",
     description:
-      "Requires ACTIVE connection. Returns wholesaler products with sellable `batches[]` inline (non-hold, in-stock, non-expired), plus batch-derived sales rate / stock. Supports pagination and search.",
+      "Requires ACTIVE connection. Returns wholesaler products with sellable stock/rate and `batch_count`. Load batch pages via GET /api/product-batches?product_id=…&sellable=1&page=&limit=.",
     query: {
       page: { type: "integer", minimum: 1, example: 1 },
       limit: { type: "integer", minimum: 1, maximum: 200, example: 50 },

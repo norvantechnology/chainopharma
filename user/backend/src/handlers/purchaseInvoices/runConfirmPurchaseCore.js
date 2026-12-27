@@ -201,7 +201,7 @@ async function runConfirmPurchaseInvoiceInTx(rawQ, ctx, invoiceId, confirmNote) 
           `UPDATE product_batches
            SET division_id = $3, vendor_id = $4, updated_by_user_id = $5, updated_at = now()
            WHERE id = $1 AND account_id = $2`,
-          [batchId, accountId, invoice.division_id || null, invoice.division_id ? null : invoice.vendor_id || null, actorId]
+          [batchId, accountId, invoice.division_id || null, invoice.vendor_id || null, actorId]
         );
 
         await q(
@@ -252,7 +252,7 @@ async function runConfirmPurchaseInvoiceInTx(rawQ, ctx, invoiceId, confirmNote) 
           [
             accountId,
             it.product_id,
-            invoice.division_id ? null : invoice.vendor_id || null,
+            invoice.vendor_id || null,
             invoice.division_id || null,
             it.product_code,
             it.product_name,

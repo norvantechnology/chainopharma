@@ -3,6 +3,10 @@
  * so repeated ↓ does not toggle the list closed (click() can).
  */
 export function openFocusedDropdown(activeEl) {
+  if (activeEl?.matches?.("[data-csf-trigger]")) {
+    activeEl.click();
+    return true;
+  }
   if (!activeEl || activeEl.tagName !== "SELECT") return false;
   if (Number(activeEl.size) > 1) return false;
   try {

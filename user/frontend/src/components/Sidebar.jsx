@@ -73,7 +73,8 @@ export default function Sidebar({
   // blanket-allow via isAccountOwner — that breaks retailer/wholesaler RBAC.
   const canUsers = Boolean(perms?.USERS?.VIEW);
   const canRoles = Boolean(perms?.ROLES?.VIEW);
-  const canDivisions = Boolean(perms?.DIVISIONS?.VIEW) || Boolean(perms?.VENDORS?.VIEW);
+  const canParty = Boolean(perms?.VENDORS?.VIEW);
+  const canDivisions = Boolean(perms?.DIVISIONS?.VIEW);
   const canQuality = Boolean(perms?.PRODUCT_BATCHES?.VIEW);
   const canMfg = Boolean(perms?.MFG_COMPANIES?.VIEW);
   const canPurchase = Boolean(perms?.PURCHASE_INVOICES?.VIEW);
@@ -99,12 +100,12 @@ export default function Sidebar({
       }
     ];
 
-    const divisionBaseTo = isRetailer ? "/vendors" : "/divisions";
     const masterSetupItems = [
       ...(canQuality ? [{ to: "/quality-master", label: NAV_LABELS.qualityMaster, icon: <Package2 aria-hidden="true" size={18} strokeWidth={2.2} /> }] : []),
       ...(canMfg ? [{ to: "/mfg-companies", label: NAV_LABELS.mfgCompanies, icon: <Building2 aria-hidden="true" size={18} strokeWidth={2.2} /> }] : []),
-      ...(canDivisions
-        ? [{ to: divisionBaseTo, label: isRetailer ? "Suppliers" : NAV_LABELS.divisions, icon: <Truck aria-hidden="true" size={18} strokeWidth={2.2} /> }]
+      ...(canParty ? [{ to: "/parties", label: NAV_LABELS.parties, icon: <Truck aria-hidden="true" size={18} strokeWidth={2.2} /> }] : []),
+      ...(!isRetailer && canDivisions
+        ? [{ to: "/divisions", label: NAV_LABELS.divisions, icon: <Building2 aria-hidden="true" size={18} strokeWidth={2.2} /> }]
         : []),
       ...(canCustomers ? [{ to: "/customers", label: NAV_LABELS.customers, icon: <UsersRound aria-hidden="true" size={18} strokeWidth={2.2} /> }] : [])
     ];
@@ -123,7 +124,7 @@ export default function Sidebar({
         ? [
             {
               to: isRetailer ? "/vendor-payments" : "/division-payments",
-              label: isRetailer ? NAV_LABELS.supplierPayments : NAV_LABELS.divisionPayments,
+              label: NAV_LABELS.partyPayments,
               icon: <CreditCard aria-hidden="true" size={18} strokeWidth={2.2} />
             }
           ]

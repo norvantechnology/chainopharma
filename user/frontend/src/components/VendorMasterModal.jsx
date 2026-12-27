@@ -2,6 +2,7 @@ import { AppButton, AsyncButton } from "./ui/buttons.jsx";
 import { useEffect, useMemo, useState } from "react";
 import CommonModal from "./CommonModal.jsx";
 import MasterSelectWithCreate from "./MasterSelectWithCreate.jsx";
+import CommonSelectField from "./CommonSelectField.jsx";
 import PhoneInput, { validatePhone } from "./PhoneInput.jsx";
 import ModalFooterShell from "./ui/ModalFooterShell.jsx";
 import { IconSupplier } from "./ui/AppIcons.jsx";
@@ -93,7 +94,7 @@ export default function VendorMasterModal({
     [allMfgRows]
   );
 
-  const partnerLabel = isRetailer ? "Supplier" : "Vendor";
+  const partnerLabel = "Party";
 
   function submitPayload() {
     return {
@@ -117,15 +118,7 @@ export default function VendorMasterModal({
   return (
     <CommonModal
       open={open}
-      title={
-        mode === "edit"
-          ? isRetailer
-            ? "Edit supplier"
-            : "Edit vendor"
-          : isRetailer
-            ? "New supplier"
-            : "New vendor"
-      }
+      title={mode === "edit" ? "Edit party" : "New party"}
       subtitle=""
       onClose={() => !busy && onClose?.()}
       size="lg"
@@ -147,7 +140,7 @@ export default function VendorMasterModal({
             loading={busy}
             loadingText={mode === "edit" ? "Saving…" : "Working…"}
           >
-            {mode === "edit" ? "Save changes" : isRetailer ? "Create supplier" : "Create vendor"}
+            {mode === "edit" ? "Save changes" : "Create party"}
           </AsyncButton>
         </ModalFooterShell>
       }
@@ -157,14 +150,14 @@ export default function VendorMasterModal({
           <section className="mfzPanel vmColStretch" aria-label={`${partnerLabel} profile`}>
             <div className="mfzPanelHead">
               <div>
-                <div className="mfzHeadKicker">{isRetailer ? "Supplier profile" : "Vendor profile"}</div>
+                <div className="mfzHeadKicker">Party profile</div>
               </div>
             </div>
             <div className="mfzPanelBody">
               <div className="mfzGrid">
                 <div className="mfzField mfz12">
                   <div className="mfzLabel">
-                    {isRetailer ? "Supplier name" : "Vendor name"} <span className="reqMark" aria-hidden="true">*</span>
+                    Party name <span className="reqMark" aria-hidden="true">*</span>
                   </div>
                   <input
                     className="mfzInput"
@@ -183,7 +176,7 @@ export default function VendorMasterModal({
                     value={form.code}
                     disabled={busy}
                     onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
-                    placeholder={isRetailer ? "Optional  e.g. SUP-0001" : "Optional  e.g. VEN-0001"}
+                    placeholder="Optional  e.g. PARTY-0001"
                   />
                 </div>
 
@@ -233,20 +226,15 @@ export default function VendorMasterModal({
                   </div>
                 ) : (
                   <div className="mfzField mfz6">
-                    <div className="mfzLabel">Supplier type</div>
-                    <select
-                      className="mfzInput"
+                    <div className="mfzLabel">Party type</div>
+                    <CommonSelectField
                       value={form.vendorType || "WHOLESALER"}
                       disabled={busy}
-                      onChange={(e) => setForm((p) => ({ ...p, vendorType: e.target.value }))}
-                      aria-label="Supplier type"
-                    >
-                      {VENDOR_TYPES.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
+                      includePlaceholder={false}
+                      ariaLabel="Party type"
+                      options={VENDOR_TYPES.map((t) => ({ value: t.value, label: t.label }))}
+                      onChange={(v) => setForm((p) => ({ ...p, vendorType: v }))}
+                    />
                   </div>
                 )}
 

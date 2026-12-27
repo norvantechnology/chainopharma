@@ -39,7 +39,7 @@ import {
 import { parseApiError } from "../utils/api.js";
 import { EMAIL_RE } from "../utils/customerContactPayload.js";
 import { sortBatchesByExpiryAsc } from "../utils/batchSort.js";
-import { batchExpiryDaysInlineSuffix, formatBatchExpiryRelativePhrase } from "../utils/batchExpiryDisplay.js";
+import { batchExpiryDaysInlineSuffix, formatBatchExpiryMonthYear, formatBatchExpiryRelativePhrase } from "../utils/batchExpiryDisplay.js";
 import { toDivisionOption } from "../utils/divisionLabel.js";
 import { formatProductLabel, toProductOption } from "../utils/productLabel.js";
 import {
@@ -105,6 +105,23 @@ function clean(v) {
   return String(v ?? "").trim();
 }
 
+function productMatchesDivision(product, divisionId, divisionMfgId) {
+  const divId = clean(divisionId);
+  if (!divId) return true;
+  const productDivisionId = product?.division_id != null ? clean(product.division_id) : "";
+  if (productDivisionId) return productDivisionId === divId;
+  return Boolean(divisionMfgId) && String(product?.mfg_company_id || "") === String(divisionMfgId);
+}
+
+function purchasePartyLabel(row) {
+  const party = clean(row?.vendor_name);
+  const division = clean(row?.division_label || row?.division_name);
+  const mfg = clean(row?.division_mfg_name);
+  const divisionText = division ? (mfg ? `${division} (${mfg})` : division) : "";
+  if (party && divisionText) return `${party} / ${divisionText}`;
+  return party || divisionText;
+}
+
 /** Today's calendar date in the browser's local timezone (matches `<input type="date">`). */
 function localCalendarYmd(d = new Date()) {
   const y = d.getFullYear();
@@ -155,8 +172,23 @@ function addDaysYmd(ymdValue, days) {
 }
 
 function ymd(v) {
-  const s = String(v || "").slice(0, 10);
-  return s || "";
+  if (v == null || v === "") return "";
+  if (v instanceof Date && Number.isFinite(v.getTime())) return localCalendarYmd(v);
+  const s = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (s.includes("T")) {
+    const d = new Date(s);
+    if (Number.isFinite(d.getTime())) return localCalendarYmd(d);
+  }
+  return s.slice(0, 10);
+}
+
+function dueDateForParty(vendorId, invoiceDate, vendors, divisionId, divisions) {
+  const partyDays = Number((vendors || []).find((x) => String(x.id) === String(vendorId))?.credit_days || 0);
+  const divisionDays = Number((divisions || []).find((x) => String(x.id) === String(divisionId))?.credit_days || 0);
+  const days = partyDays > 0 ? partyDays : divisionDays;
+  if (!clean(invoiceDate) || !(days > 0)) return "";
+  return addDaysYmd(invoiceDate, days);
 }
 
 function daysFrom(dateYmd) {
@@ -172,7 +204,7 @@ function daysFrom(dateYmd) {
 /** Apply selected batch to a purchase line (product pick default + batch dropdown). */
 function buildPurchaseLineUpdateFromBatch(b) {
   const exp = String(b.expiry_date || "").slice(0, 10);
-  const label = `${b.batch_no} | Exp ${exp}${batchExpiryDaysInlineSuffix(exp)} | Stock ${n(b.total_stock)}`;
+  const label = `${b.batch_no} | Exp ${formatBatchExpiryMonthYear(exp) || exp}${batchExpiryDaysInlineSuffix(exp)} | Stock ${n(b.total_stock)}`;
   return {
     isNewBatch: false,
     batchId: b?.id || "",
@@ -375,7 +407,7 @@ export default function PurchaseInvoicesPage() {
     setModalLoading(false);
     setLoadingEditId(null);
     const defaultDivisionId = !isRetailer ? clean(divisionFilter) : "";
-    const defaultVendorId = isRetailer ? clean(vendorFilter) : "";
+    const defaultVendorId = clean(vendorFilter);
     setForm({
       invoiceNumber: "",
       vendorInvoiceNumber: "",
@@ -414,9 +446,9 @@ export default function PurchaseInvoicesPage() {
       paymentStatus: paymentFilter,
       dateFrom,
       dateTo,
-      divisionId: isRetailer ? undefined : divisionFilter || undefined,
+      divisionId: !isRetailer ? divisionFilter || undefined : undefined,
       mfgCompanyId: isRetailer ? undefined : mfgFilter || undefined,
-      vendorId: isRetailer ? vendorFilter || undefined : undefined,
+      vendorId: vendorFilter || undefined,
       sortBy: sort.by,
       sortOrder: sort.dir
     });
@@ -439,9 +471,9 @@ export default function PurchaseInvoicesPage() {
         paymentStatus: paymentFilter,
         dateFrom,
         dateTo,
-        divisionId: isRetailer ? undefined : divisionFilter || undefined,
+        divisionId: !isRetailer ? divisionFilter || undefined : undefined,
         mfgCompanyId: isRetailer ? undefined : mfgFilter || undefined,
-        vendorId: isRetailer ? vendorFilter || undefined : undefined,
+        vendorId: vendorFilter || undefined,
         sortBy: sort.by,
         sortOrder: sort.dir
       }),
@@ -462,7 +494,7 @@ export default function PurchaseInvoicesPage() {
     }
     if (prd?.status >= 200 && prd?.status < 300 && prd?.json?.ok) setProducts(prd.json?.data?.items || []);
     if (vnd?.status >= 200 && vnd?.status < 300 && vnd?.json?.ok) setVendors(vnd.json?.data?.vendors || []);
-    if (ddr?.status >= 200 && ddr?.status < 300 && ddr?.json?.ok) setDivisions(ddr.json?.data?.divisions || []);
+    if (!isRetailer && ddr?.status >= 200 && ddr?.status < 300 && ddr?.json?.ok) setDivisions(ddr.json?.data?.divisions || []);
     if (mfg?.status >= 200 && mfg?.status < 300 && mfg?.json?.ok) setMfgCompanies(mfg.json?.data?.companies || []);
     setBusy(false);
   }
@@ -476,7 +508,7 @@ export default function PurchaseInvoicesPage() {
     const [prd, vnd, ddr] = await Promise.all(calls);
     if (prd?.status >= 200 && prd?.status < 300 && prd?.json?.ok) setProducts(prd.json?.data?.items || []);
     if (vnd?.status >= 200 && vnd?.status < 300 && vnd?.json?.ok) setVendors(vnd.json?.data?.vendors || []);
-    if (ddr?.status >= 200 && ddr?.status < 300 && ddr?.json?.ok) setDivisions(ddr.json?.data?.divisions || []);
+    if (!isRetailer && ddr?.status >= 200 && ddr?.status < 300 && ddr?.json?.ok) setDivisions(ddr.json?.data?.divisions || []);
   }
 
   async function runBulkSettlePayments() {
@@ -633,26 +665,13 @@ export default function PurchaseInvoicesPage() {
   }, [canView, authTick, page, pageSize, sort.by, sort.dir, statusFilter, paymentFilter, divisionFilter, mfgFilter, vendorFilter, dateFrom, dateTo]);
 
   useEffect(() => {
-    if (isRetailer) {
-      const selectedVendor = (vendors || []).find((v) => String(v.id) === String(form.vendorId));
-      const creditDays = Number(selectedVendor?.credit_days || 0);
-      if (!(creditDays > 0) || !clean(form.invoiceDate)) return;
-      const auto = addDaysYmd(form.invoiceDate, creditDays);
-      setForm((p) => {
-        if (clean(p.dueDate)) return p;
-        return { ...p, dueDate: auto };
-      });
-      return;
-    }
-    const selectedDivision = (divisions || []).find((d) => String(d.id) === String(form.divisionId));
-    const creditDays = Number(selectedDivision?.credit_days || 0);
-    if (!(creditDays > 0) || !clean(form.invoiceDate)) return;
-    const auto = addDaysYmd(form.invoiceDate, creditDays);
+    const auto = dueDateForParty(form.vendorId, form.invoiceDate, vendors, isRetailer ? "" : form.divisionId, divisions);
+    if (!auto) return;
     setForm((p) => {
       if (clean(p.dueDate)) return p;
       return { ...p, dueDate: auto };
     });
-  }, [form.divisionId, form.vendorId, form.invoiceDate, divisions, vendors, isRetailer]);
+  }, [form.vendorId, form.divisionId, form.invoiceDate, vendors, divisions, isRetailer]);
 
   const activeLine = (form.items || [])[Math.min(Math.max(Number(activeLineIdx) || 0, 0), Math.max((form.items || []).length - 1, 0))] || null;
   const activeProductId = clean(activeLine?.productId);
@@ -762,20 +781,13 @@ export default function PurchaseInvoicesPage() {
     return d?.mfg_company_id ? String(d.mfg_company_id) : "";
   }, [divisions, form.divisionId]);
 
-  // Filter products by the selected division:
-  //  - Prefer matching product.division_id directly (new data model).
-  //  - Fallback to matching mfg_company_id for legacy products that have no
-  //    division_id set yet (so old SKUs don't disappear mid-migration).
-  //  - When no division is chosen, show all products.
+  // Filter products by the selected division only. Party is never used to
+  // restrict the product list. When no division is chosen, show all products.
   const productsForLines = useMemo(() => {
     const all = products || [];
     const divId = clean(form.divisionId);
     if (!divId) return all;
-    return all.filter((p) => {
-      const pdid = p.division_id != null ? String(p.division_id) : "";
-      if (pdid) return pdid === divId;
-      return selectedDivisionMfgId && String(p.mfg_company_id || "") === selectedDivisionMfgId;
-    });
+    return all.filter((p) => productMatchesDivision(p, divId, selectedDivisionMfgId));
   }, [products, form.divisionId, selectedDivisionMfgId]);
 
   const totals = useMemo(() => {
@@ -812,7 +824,8 @@ export default function PurchaseInvoicesPage() {
   const isEditingDraft = Boolean(editing?.id) && editingStatus === "DRAFT";
   const canSaveDraft =
     (isEditingDraft ? canUpdate : canAdd) &&
-    Boolean(clean(form.divisionId) || clean(form.vendorId)) &&
+    Boolean(clean(form.vendorId)) &&
+    (isRetailer || Boolean(clean(form.divisionId))) &&
     (form.items || []).length > 0 &&
     !hasMissingNewBatchNo &&
     !hasLineValidationErrors &&
@@ -841,7 +854,9 @@ export default function PurchaseInvoicesPage() {
       if (e.key === "Enter" && !e.altKey && !e.ctrlKey && !e.metaKey) {
         const tag = document.activeElement?.tagName;
         if (tag === "TEXTAREA") return;
-        if ((tag === "INPUT" || tag === "SELECT") && e.shiftKey) {
+        if (e.target?.closest?.(".csfMenu")) return;
+        const enterField = tag === "INPUT" || tag === "SELECT" || Boolean(document.activeElement?.matches?.("[data-csf-trigger]"));
+        if (enterField && e.shiftKey) {
           e.preventDefault();
           e.stopPropagation();
           focusAdjacentModalField(modalBodyRef.current, document.activeElement, -1, {
@@ -849,7 +864,7 @@ export default function PurchaseInvoicesPage() {
           });
           return;
         }
-        if ((tag === "INPUT" || tag === "SELECT") && !e.shiftKey) {
+        if (enterField && !e.shiftKey) {
           e.preventDefault();
           e.stopPropagation();
           focusAdjacentModalField(modalBodyRef.current, document.activeElement, 1, {
@@ -863,7 +878,7 @@ export default function PurchaseInvoicesPage() {
       }
       if (!e.ctrlKey && !e.shiftKey && e.key === "ArrowDown") {
         const el = document.activeElement;
-        if (el?.tagName === "SELECT" && Number(el.size) <= 1) {
+        if ((el?.tagName === "SELECT" && Number(el.size) <= 1) || el?.matches?.("[data-csf-trigger]")) {
           e.preventDefault();
           openFocusedDropdown(el);
           return;
@@ -931,15 +946,16 @@ export default function PurchaseInvoicesPage() {
       productName: p?.name || line?.productName || "",
       drugName: p?.drug_name || line?.drugName || "",
       divisionId: p?.division_id || form.divisionId || "",
-      mfgCompanyId: p?.mfg_company_id || ""
+      mfgCompanyId: p?.mfg_company_id || "",
+      hsnCode: p?.hsn_code || line?.hsnCode || ""
     });
     setBatchModalOpen(true);
   }
 
   function openPaymentFromInvoice(source) {
     if (!source?.id) return;
-    if (!source.division_id && !source.vendor_id) {
-      emitToast({ type: "warning", message: "This invoice has no division or vendor linked; cannot record payment from here." });
+    if (!source.vendor_id && !source.division_id) {
+      emitToast({ type: "warning", message: "This invoice has no party linked; cannot record payment from here." });
       return;
     }
     setPaymentForm({
@@ -1017,8 +1033,8 @@ export default function PurchaseInvoicesPage() {
           vendorInvoiceNumber: invoice.vendor_invoice_number || "",
           divisionId: invoice.division_id || "",
           vendorId: invoice.vendor_id || "",
-          invoiceDate: String(invoice.invoice_date || "").slice(0, 10),
-          dueDate: String(invoice.due_date || "").slice(0, 10),
+          invoiceDate: ymd(invoice.invoice_date),
+          dueDate: ymd(invoice.due_date),
           notes: invoice.notes || "",
           items: items.map((x) => ({
             productId: x.product_id || "",
@@ -1027,9 +1043,9 @@ export default function PurchaseInvoicesPage() {
             productSearch: formatProductLabel({ name: x.product_name || "", code: x.product_code || "", drug_name: x.drug_name || "" }),
             batchId: x.batch_id || "",
             batchNo: x.batch_no || "",
-            batchSearch: `${x.batch_no || ""} | Exp ${String(x.expiry_date || "").slice(0, 10)}${batchExpiryDaysInlineSuffix(x.expiry_date)}`,
-            expiryDate: String(x.expiry_date || "").slice(0, 10),
-            mfgDate: String(x.mfg_date || "").slice(0, 10),
+            batchSearch: `${x.batch_no || ""} | Exp ${formatBatchExpiryMonthYear(x.expiry_date) || String(x.expiry_date || "").slice(0, 10)}${batchExpiryDaysInlineSuffix(x.expiry_date)}`,
+            expiryDate: ymd(x.expiry_date),
+            mfgDate: ymd(x.mfg_date),
             qty: n(x.qty),
             freeQty: n(x.free_qty),
             purchaseRate: n(x.purchase_rate),
@@ -1038,7 +1054,7 @@ export default function PurchaseInvoicesPage() {
             discountPercent: n(x.discount_percent),
             gstPercent: n(x.gst_percent),
             landingCost: n(x.landing_cost),
-            hsnCode: x.hsn_code || "",
+            hsnCode: x.hsn_code || productIndex.get(String(x.product_id || ""))?.hsn_code || "",
             isNewBatch: Boolean(x.is_new_batch || !x.batch_id),
             currentStock: n(x.batch_current_stock),
             mfgPurchaseLocked: Boolean(productIndex.get(String(x.product_id || ""))?.mfg_purchase_order_lock),
@@ -1060,7 +1076,7 @@ export default function PurchaseInvoicesPage() {
 
   async function performSaveDraft({ confirmAfterSave = false } = {}) {
     setSaveBusy(true);
-    const payload = { ...form, items: form.items, clientToday: localCalendarYmd() };
+    const payload = { ...form, divisionId: isRetailer ? "" : form.divisionId, items: form.items, clientToday: localCalendarYmd() };
     const r = editing?.id ? await updatePurchaseInvoice(editing.id, payload) : await createPurchaseInvoice(payload);
     if (r.status >= 200 && r.status < 300 && r.json?.ok) {
       const savedId = String(r.json?.data?.invoice?.id || editing?.id || "");
@@ -1172,20 +1188,18 @@ export default function PurchaseInvoicesPage() {
             filters={[
               { id: "status", label: "Status", value: statusFilter, onChange: (v) => { setStatusFilter(v); setPage(1); }, options: [{ value: "", label: "All status" }, { value: "DRAFT", label: "Draft" }, { value: "CONFIRMED", label: "Confirmed" }, { value: "CANCELLED", label: "Cancelled" }] },
               { id: "payment", label: "Payment", value: paymentFilter, onChange: (v) => { setPaymentFilter(v); setPage(1); }, options: [{ value: "", label: "All payment" }, { value: "UNPAID", label: "Unpaid" }, { value: "PARTIAL", label: "Partial" }, { value: "PAID", label: "Paid" }] },
-              ...(isRetailer
+              {
+                id: "vendor",
+                label: "Party",
+                value: vendorFilter,
+                onChange: (v) => { setVendorFilter(v); setPage(1); },
+                options: [
+                  { value: "", label: "All parties" },
+                  ...(vendors || []).map((v) => ({ value: v.id, label: v.name || v.code || String(v.id) }))
+                ]
+              },
+              ...(!isRetailer
                 ? [
-                    {
-                      id: "vendor",
-                      label: "Supplier",
-                      value: vendorFilter,
-                      onChange: (v) => { setVendorFilter(v); setPage(1); },
-                      options: [
-                        { value: "", label: "All suppliers" },
-                        ...(vendors || []).map((v) => ({ value: v.id, label: v.name || v.code || String(v.id) }))
-                      ]
-                    }
-                  ]
-                : [
                     {
                       id: "division",
                       label: "Division",
@@ -1195,7 +1209,11 @@ export default function PurchaseInvoicesPage() {
                         { value: "", label: "All divisions" },
                         ...(divisions || []).map((d) => toDivisionOption(d))
                       ]
-                    },
+                    }
+                  ]
+                : []),
+              ...(!isRetailer
+                ? [
                     {
                       id: "mfg",
                       label: "Manufacturer",
@@ -1203,7 +1221,8 @@ export default function PurchaseInvoicesPage() {
                       onChange: (v) => { setMfgFilter(v); setPage(1); },
                       options: [{ value: "", label: "All manufacturers" }, ...(mfgCompanies || []).map((c) => ({ value: c.id, label: c.name || c.code || String(c.id) }))]
                     }
-                  ]),
+                  ]
+                : []),
               { id: "from", label: "Date From", type: "date", value: dateFrom, onChange: (v) => { setDateFrom(v); setPage(1); } },
               { id: "to", label: "Date To", type: "date", value: dateTo, onChange: (v) => { setDateTo(v); setPage(1); } }
             ]}
@@ -1217,7 +1236,8 @@ export default function PurchaseInvoicesPage() {
                       { key: "invoice_number", label: "invoice_number" },
                       { key: "invoice_date", label: "invoice_date" },
                       { key: "status", label: "status" },
-                      { key: "vendor_name", label: "supplier_name" },
+                      { key: "vendor_name", label: "party_name" },
+                      { key: "division_name", label: "division_name" },
                       { key: "total_amount", label: "total_amount" }
                     ];
                     downloadCsvFile(
@@ -1225,9 +1245,10 @@ export default function PurchaseInvoicesPage() {
                       cols,
                       rows.map((r) => ({
                         invoice_number: r.invoice_number,
-                        invoice_date: String(r.invoice_date || "").slice(0, 10),
+                        invoice_date: ymd(r.invoice_date),
                         status: r.status,
-                        vendor_name: r.vendor_name || r.division_name || "",
+                        vendor_name: r.vendor_name || "",
+                        division_name: r.division_label || r.division_name || "",
                         total_amount: r.total_amount
                       }))
                     );
@@ -1245,7 +1266,7 @@ export default function PurchaseInvoicesPage() {
                       setModalLoading(false);
                       setLoadingEditId(null);
                       const defaultDivisionId = !isRetailer ? clean(divisionFilter) : "";
-                      const defaultVendorId = isRetailer ? clean(vendorFilter) : "";
+                      const defaultVendorId = clean(vendorFilter);
                       setForm({
                         invoiceNumber: "",
                         vendorInvoiceNumber: "",
@@ -1322,19 +1343,25 @@ export default function PurchaseInvoicesPage() {
             }
             columns={[
               { id: "invoice_number", header: "Invoice No", render: (r) => <span style={{ fontWeight: 800 }}>{r.invoice_number}</span> },
-              { id: "vendor_invoice_number", header: isRetailer ? "Supplier Inv No" : "Div Inv No", render: (r) => <span>{clean(r.vendor_invoice_number) || ""}</span> },
+              { id: "vendor_invoice_number", header: "Party Inv No", render: (r) => <span>{clean(r.vendor_invoice_number) || ""}</span> },
               {
                 id: "party",
-                header: isRetailer ? "Supplier" : "Division (Mfg)",
-                render: (r) => {
-                  if (r.division_label || r.division_name) {
-                    const n = r.division_label || r.division_name || "";
-                    const m = r.division_mfg_name || "";
-                    return <span>{m ? `${n} (${m})` : n}</span>;
-                  }
-                  return <span>{r.vendor_name || ""}</span>;
-                }
+                header: "Party",
+                render: (r) => <span>{r.vendor_name || ""}</span>
               },
+              ...(!isRetailer
+                ? [
+                    {
+                      id: "division",
+                      header: "Division",
+                      render: (r) => {
+                        const n = r.division_label || r.division_name || "";
+                        const m = r.division_mfg_name || "";
+                        return <span>{n ? (m ? `${n} (${m})` : n) : ""}</span>;
+                      }
+                    }
+                  ]
+                : []),
               { id: "invoice_date", header: "Invoice Date", render: (r) => <span>{ymd(r.invoice_date)}</span> },
               { id: "due_date", header: "Due Date", sortable: false, render: (r) => <span>{ymd(r.due_date)}</span> },
               { id: "created_at", header: "Created", sortable: false, render: (r) => <span style={{ color: "var(--color-text-3)" }}>{ymd(r.created_at)}</span> },
@@ -1404,7 +1431,7 @@ export default function PurchaseInvoicesPage() {
                       <>
                         {String(r.payment_status || "").toUpperCase() !== "PAID" ? (
                           <IconBtn
-                            tooltip="Add vendor payment"
+                            tooltip="Add party payment"
                             variant="blue"
                             disabled={busy}
                             onClick={() => openPaymentFromInvoice(r)}
@@ -1427,13 +1454,7 @@ export default function PurchaseInvoicesPage() {
                             setReturnForm({
                               invoiceId: r.id,
                               invoiceNumber: r.invoice_number || invoice.invoice_number || "",
-                              supplierLabel:
-                                r.division_label ||
-                                r.division_name ||
-                                r.vendor_name ||
-                                invoice.division_label ||
-                                invoice.vendor_name ||
-                                "",
+                              supplierLabel: purchasePartyLabel({ ...invoice, ...r }),
                               returnDate: localCalendarYmd(),
                               returnReason: "OTHER",
                               notes: "",
@@ -1516,7 +1537,7 @@ export default function PurchaseInvoicesPage() {
                 disabled={!canUpdateConfirmedFromModal}
                 onClick={async () => {
                   setUpdateConfirmedBusy(true);
-                  const payload = { ...form, items: form.items, clientToday: localCalendarYmd(), allowConfirmedEdit: true };
+                  const payload = { ...form, divisionId: isRetailer ? "" : form.divisionId, items: form.items, clientToday: localCalendarYmd(), allowConfirmedEdit: true };
                   const r = await updatePurchaseInvoice(editing.id, payload);
                   if (r.status >= 200 && r.status < 300 && r.json?.ok) {
                     resetEditor();
@@ -1558,37 +1579,43 @@ export default function PurchaseInvoicesPage() {
             <div className="piSectionBody">
               <div className="piHeaderTop">
                 <div className="raField piHeadField piHeadField_party" data-pi-focus="party">
-                  <label>{isRetailer ? "Supplier" : "Division"} <span className="reqMark" aria-hidden="true">*</span></label>
-                  {isRetailer ? (
-                    <MasterSelectWithCreate
-                      kind="vendor"
-                      value={form.vendorId || ""}
-                      onChange={(vendorId) =>
-                        setForm((p) => ({
-                          ...p,
-                          vendorId,
-                          divisionId: "",
-                          ...(!editing?.id ? { items: [emptyLine()] } : {})
-                        }))
-                      }
-                      onListsRefresh={refreshMasterDropdowns}
-                      placeholder="Select supplier"
-                      options={(vendors || [])
-                        .filter((v) => Boolean(v.is_active) || String(v.id) === String(form.vendorId || ""))
-                        .map((v) => ({ value: v.id, label: v.name || v.code || String(v.id) }))}
-                    />
-                  ) : (
+                  <label>Party <span className="reqMark" aria-hidden="true">*</span></label>
+                  <MasterSelectWithCreate
+                    kind="vendor"
+                    value={form.vendorId || ""}
+                    onChange={(vendorId) =>
+                      setForm((p) => ({
+                        ...p,
+                        vendorId,
+                        dueDate: dueDateForParty(vendorId, p.invoiceDate, vendors, isRetailer ? "" : p.divisionId, divisions)
+                      }))
+                    }
+                    onListsRefresh={refreshMasterDropdowns}
+                    placeholder="Select party"
+                    options={(vendors || [])
+                      .filter((v) => Boolean(v.is_active) || String(v.id) === String(form.vendorId || ""))
+                      .map((v) => ({ value: v.id, label: v.name || v.code || String(v.id) }))}
+                  />
+                </div>
+                {!isRetailer ? (
+                  <div className="raField piHeadField piHeadField_division" data-pi-focus="division">
+                    <label>Division <span className="reqMark" aria-hidden="true">*</span></label>
                     <MasterSelectWithCreate
                       kind="division"
                       productMfgOptions={mfgCompanies}
                       value={form.divisionId || ""}
                       onChange={(divisionId) =>
-                        setForm((p) => ({
-                          ...p,
-                          divisionId,
-                          vendorId: "",
-                          ...(!editing?.id ? { items: [emptyLine()] } : {})
-                        }))
+                        setForm((p) => {
+                          const selectedDivision = (divisions || []).find((d) => String(d.id) === String(divisionId));
+                          const mfgId = selectedDivision?.mfg_company_id ? String(selectedDivision.mfg_company_id) : "";
+                          const nextItems = (p.items || []).map((it) => {
+                            if (!clean(it.productId)) return it;
+                            const prod = (products || []).find((x) => String(x.id) === String(it.productId));
+                            if (!prod || !clean(divisionId) || productMatchesDivision(prod, divisionId, mfgId)) return it;
+                            return { ...emptyLine(), qty: it.qty, freeQty: it.freeQty };
+                          });
+                          return { ...p, divisionId, items: nextItems.length ? nextItems : [emptyLine()] };
+                        })
                       }
                       onListsRefresh={refreshMasterDropdowns}
                       placeholder="Select division"
@@ -1596,23 +1623,18 @@ export default function PurchaseInvoicesPage() {
                         .filter((d) => Boolean(d.is_active) || String(d.id) === String(form.divisionId || ""))
                         .map((d) => toDivisionOption(d))}
                     />
-                  )}
-                </div>
+                  </div>
+                ) : null}
                 <div className="raField piHeadField piHeadField_invDate">
                   <label>Invoice Date <span className="reqMark" aria-hidden="true">*</span></label>
                   <CommonDatePicker
                     value={form.invoiceDate}
                     onChange={(v) =>
-                      setForm((p) => {
-                        const days = isRetailer
-                          ? Number((vendors || []).find((x) => String(x.id) === String(p.vendorId))?.credit_days || 0)
-                          : Number((divisions || []).find((x) => String(x.id) === String(p.divisionId))?.credit_days || 0);
-                        return {
-                          ...p,
-                          invoiceDate: v,
-                          dueDate: clean(p.dueDate) ? p.dueDate : addDaysYmd(v, days)
-                        };
-                      })
+                      setForm((p) => ({
+                        ...p,
+                        invoiceDate: v,
+                        dueDate: dueDateForParty(p.vendorId, v, vendors, isRetailer ? "" : p.divisionId, divisions) || p.dueDate
+                      }))
                     }
                     ariaLabel="Invoice date"
                   />
@@ -1624,24 +1646,24 @@ export default function PurchaseInvoicesPage() {
               </div>
               <div className="piHeaderRow2">
                 <div className="raField piHeadField piHeadField_invNo">
-                  <label>{isRetailer ? "Supplier Invoice No" : "Division Invoice No"}</label>
-                  <input className="raInput" value={form.vendorInvoiceNumber} onChange={(e) => setForm((p) => ({ ...p, vendorInvoiceNumber: e.target.value }))} placeholder={isRetailer ? "Bill no. printed on supplier's invoice" : ""} />
+                  <label>Party Invoice No</label>
+                  <input className="raInput" value={form.vendorInvoiceNumber} onChange={(e) => setForm((p) => ({ ...p, vendorInvoiceNumber: e.target.value }))} placeholder="Bill no. printed on party's invoice" />
                 </div>
                 <div className="raField piHeadField piHeadField_notes">
                   <label>Notes</label>
                   <input className="raInput" value={form.notes || ""} placeholder="Optional: refs, memo" onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))} />
                 </div>
               </div>
-              {!isRetailer && clean(form.divisionId) ? (
+              {clean(form.vendorId) ? (
                 <div className="piCreditLine">
                   {(() => {
-                    const d = (divisions || []).find((x) => String(x.id) === String(form.divisionId));
-                    if (!d) return "";
+                    const v = (vendors || []).find((x) => String(x.id) === String(form.vendorId));
+                    if (!v) return "";
                     const outstanding = (rows || [])
-                      .filter((x) => String(x.division_id) === String(d.id) && String(x.status) === "CONFIRMED" && ["UNPAID", "PARTIAL"].includes(String(x.payment_status)))
+                      .filter((x) => String(x.vendor_id) === String(v.id) && String(x.status) === "CONFIRMED" && ["UNPAID", "PARTIAL"].includes(String(x.payment_status)))
                       .reduce((s, x) => s + Number(x.balance_due || 0), 0);
-                    const phone = d.phone_number && d.phone_country_code ? `${d.phone_country_code} ${d.phone_number}`.trim() : d.phone_number || "";
-                    return `Division: ${d.name || ""}${d.code ? ` (${d.code})` : ""}${phone ? ` | Phone: ${phone}` : ""}${outstanding > 0 ? ` | Outstanding: ₹${money(outstanding)}` : ""}`;
+                    const phone = v.phone_number && v.phone_country_code ? `${v.phone_country_code} ${v.phone_number}`.trim() : v.phone_number || "";
+                    return `Party: ${v.name || ""}${v.code ? ` (${v.code})` : ""}${phone ? ` | Phone: ${phone}` : ""}${outstanding > 0 ? ` | Outstanding: ₹${money(outstanding)}` : ""}`;
                   })()}
                 </div>
               ) : null}
@@ -1688,18 +1710,14 @@ export default function PurchaseInvoicesPage() {
                               mrp: 0,
                               salesRate: 0,
                               gstPercent: 0,
+                              hsnCode: selected?.hsn_code || "",
                               isNewBatch: false,
                               availableBatches: [],
                               mfgPurchaseLocked: Boolean(selected?.mfg_purchase_order_lock),
                               mfgCompanyName: selected?.mfg_company_name || ""
                             });
-                            // Auto-populate header division from the product's division
-                            // when the user picked a product without first choosing a division.
-                            if (selected?.division_id && !clean(form.divisionId)) {
-                              setForm((prev) => (clean(prev.divisionId) ? prev : { ...prev, divisionId: String(selected.division_id) }));
-                            }
                             if (!selected?.id) return;
-                            if (isRetailer) void ensureSupplierInsights(selected.id, selected?.name || selected?.code || "");
+                            void ensureSupplierInsights(selected.id, selected?.name || selected?.code || "");
                             const selectedPid = String(selected.id || "");
                             setBatchInsightsBusyByProduct((p) => ({ ...p, [selectedPid]: true }));
                             try {
@@ -1720,6 +1738,14 @@ export default function PurchaseInvoicesPage() {
                             }
                           }}
                         />
+                        <input
+                          className="raInput"
+                          inputMode="numeric"
+                          value={it.hsnCode || ""}
+                          placeholder="HSN"
+                          onChange={(e) => setItem(idx, { hsnCode: e.target.value })}
+                          onClick={(e) => e.stopPropagation()}
+                        />
                       </td>
                       <td data-required="true">
                         <div className="piBatchCell">
@@ -1728,10 +1754,11 @@ export default function PurchaseInvoicesPage() {
                             value={it.batchId || ""}
                             placeholder="Select batch"
                             options={sortBatchesByExpiryAsc(it.availableBatches || []).map((b) => {
-                              const ex = String(b.expiry_date || "").slice(0, 10);
+                              const ymdExp = String(b.expiry_date || "").slice(0, 10);
+                              const ex = formatBatchExpiryMonthYear(ymdExp) || ymdExp;
                               return {
                                 value: b.id,
-                                label: `${b.batch_no} | Exp ${ex}${batchExpiryDaysInlineSuffix(ex)} | Stock ${n(b.total_stock)}`
+                                label: `${b.batch_no} | Exp ${ex}${batchExpiryDaysInlineSuffix(ymdExp)} | Stock ${n(b.total_stock)}`
                               };
                             })}
                             onChange={(value) => {
@@ -1765,11 +1792,11 @@ export default function PurchaseInvoicesPage() {
                           className={`piExpiryLabel ${clean(it.expiryDate) ? "" : "piExpiryLabel_muted"}`}
                           title={
                             clean(it.expiryDate)
-                              ? `${clean(it.expiryDate)} · ${formatBatchExpiryRelativePhrase(it.expiryDate)}`
+                              ? `${formatBatchExpiryMonthYear(it.expiryDate) || clean(it.expiryDate)} · ${formatBatchExpiryRelativePhrase(it.expiryDate)}`
                               : "Select batch to see expiry"
                           }
                         >
-                          <span className="piExpiryYmd">{clean(it.expiryDate) || "--"}</span>
+                          <span className="piExpiryYmd">{formatBatchExpiryMonthYear(it.expiryDate) || "--"}</span>
                           {clean(it.expiryDate) ? (
                             <span className="piExpiryMeta">{formatBatchExpiryRelativePhrase(it.expiryDate)}</span>
                           ) : null}
@@ -1779,7 +1806,7 @@ export default function PurchaseInvoicesPage() {
                         {it.batchId ? (
                           <div
                             className="piStockCell"
-                            title={`${isRetailer ? "Warehouse" : "Division"} stock before this purchase`}
+                            title="Stock before this purchase"
                           >
                             <span className={`piStockPill ${Number(it.currentStock || 0) <= 0 ? "is-zero" : ""}`}>
                               {n(it.currentStock)}
@@ -1826,11 +1853,11 @@ export default function PurchaseInvoicesPage() {
               <div className="piInsights">
                 <div className="piInsightsHead">
                   <div className="piInsightsTitle">
-                    Batches & {isRetailer ? "Suppliers" : "Division"} for: {activeProduct?.name || activeLine?.productName || "Selected product"}
+                    Batches & Parties for: {activeProduct?.name || activeLine?.productName || "Selected product"}
                   </div>
                   {insightsLoading ? (
                     <div className="piInsightsSub">
-                      <CommonLoading variant="inline" text={`Loading ${isRetailer ? "suppliers and batches" : "division and batches"}...`} />
+                      <CommonLoading variant="inline" text="Loading parties and batches..." />
                     </div>
                   ) : null}
                 </div>
@@ -1863,7 +1890,7 @@ export default function PurchaseInvoicesPage() {
                                   <td>{b.batch_no || ""}</td>
                                   <td>
                                     <div className="piInsightExpiryCell">
-                                      <span>{String(b.expiry_date || "").slice(0, 10) || ""}</span>
+                                      <span>{formatBatchExpiryMonthYear(b.expiry_date) || ""}</span>
                                       {b.expiry_date ? (
                                         <span className="piInsightExpirySub">{formatBatchExpiryRelativePhrase(b.expiry_date)}</span>
                                       ) : null}
@@ -1881,21 +1908,20 @@ export default function PurchaseInvoicesPage() {
                       )}
                     </div>
                   </div>
-                  {isRetailer ? (
-                    <div className="piInsightsCard">
+                  <div className="piInsightsCard">
                       <div className="piInsightsCardHead">
-                        Suppliers for this product
+                        Parties for this product
                         <span className="piCardHeadMeta">
-                          {`${supplierSnapshot.supplierCount} supplier(s)${batchSnapshot.bestBatchByRate ? ` · Best batch rate: ₹${money(batchSnapshot.bestBatchByRate.purchase_rate)}` : ""}`}
+                          {`${supplierSnapshot.supplierCount} part${supplierSnapshot.supplierCount === 1 ? "y" : "ies"}${batchSnapshot.bestBatchByRate ? ` · Best batch rate: ₹${money(batchSnapshot.bestBatchByRate.purchase_rate)}` : ""}`}
                         </span>
                       </div>
                       <div className="piInsightsBody">
                         {insightsLoading ? (
                           <div className="piInsightsEmpty">
-                            <CommonLoading variant="inline" text="Loading suppliers..." />
+                            <CommonLoading variant="inline" text="Loading parties..." />
                           </div>
                         ) : !activeSuppliers.length ? (
-                          <div className="piInsightsEmpty">No supplier mapping found.</div>
+                          <div className="piInsightsEmpty">No party mapping found.</div>
                         ) : (
                           <div className="piSupplierList">
                             {activeSuppliers
@@ -1923,11 +1949,17 @@ export default function PurchaseInvoicesPage() {
                                     </div>
                                   ) : null}
                                   <div className="piSupplierTop">
-                                    <div className="piSupplierName">{s.vendor_name || s.vendor_short || "Supplier"}</div>
+                                    <div className="piSupplierName">{s.vendor_name || s.vendor_short || "Party"}</div>
                                     <button
                                       type="button"
                                       className="piSupplierSelectBtn"
-                                      onClick={() => setForm((p) => ({ ...p, vendorId: String(s.vendor_id || "") }))}
+                                      onClick={() =>
+                                        setForm((p) => ({
+                                          ...p,
+                                          vendorId: String(s.vendor_id || ""),
+                                          dueDate: dueDateForParty(String(s.vendor_id || ""), p.invoiceDate, vendors, isRetailer ? "" : p.divisionId, divisions)
+                                        }))
+                                      }
                                       disabled={!s.vendor_id || String(form.vendorId || "") === String(s.vendor_id || "")}
                                     >
                                       {String(form.vendorId || "") === String(s.vendor_id || "") ? "Selected" : "Select"}
@@ -1944,7 +1976,7 @@ export default function PurchaseInvoicesPage() {
                         )}
                       </div>
                     </div>
-                  ) : (
+                  {!isRetailer ? (
                     <div className="piInsightsCard">
                       <div className="piInsightsCardHead">
                         Division insights
@@ -1991,7 +2023,7 @@ export default function PurchaseInvoicesPage() {
                         )}
                       </div>
                     </div>
-                  )}
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -2111,8 +2143,9 @@ export default function PurchaseInvoicesPage() {
               onClick={async () => {
                 setPaymentSaveBusy(true);
                 const amt = n(paymentForm.amount);
-                const r = clean(paymentForm.divisionId)
-                  ? await createDivisionPayment({
+                const r = clean(paymentForm.vendorId)
+                  ? await createVendorPayment({ ...paymentForm, amount: amt, vendorId: paymentForm.vendorId })
+                  : await createDivisionPayment({
                       purchaseInvoiceId: paymentForm.invoiceId,
                       divisionId: paymentForm.divisionId,
                       paymentDate: paymentForm.paymentDate,
@@ -2120,8 +2153,7 @@ export default function PurchaseInvoicesPage() {
                       paymentMode: paymentForm.paymentMode,
                       referenceNumber: paymentForm.referenceNumber,
                       notes: paymentForm.notes
-                    })
-                  : await createVendorPayment({ ...paymentForm, amount: amt });
+                    });
                 if (r.status >= 200 && r.status < 300 && r.json?.ok) {
                   setPaymentOpen(false);
                   await refresh();
@@ -2137,7 +2169,7 @@ export default function PurchaseInvoicesPage() {
         <div className="sfmGrid">
           <div className="raField"><label>Date <span className="reqMark" aria-hidden="true">*</span></label><CommonDatePicker value={paymentForm.paymentDate} onChange={(v) => setPaymentForm((p) => ({ ...p, paymentDate: v }))} ariaLabel="Payment date" /></div>
           <div className="raField"><label>Amount <span className="reqMark" aria-hidden="true">*</span></label><input className="raInput" type="number" value={paymentForm.amount} onChange={(e) => setPaymentForm((p) => ({ ...p, amount: e.target.value }))} /></div>
-          <div className="raField"><label>Mode</label><select className="raInput" value={paymentForm.paymentMode} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentMode: e.target.value }))}><option>CASH</option><option>CHEQUE</option><option>NEFT</option><option>UPI</option><option>OTHER</option></select></div>
+          <div className="raField"><label>Mode</label><CommonSelectField value={paymentForm.paymentMode} includePlaceholder={false} options={["CASH", "CHEQUE", "NEFT", "UPI", "OTHER"].map((v) => ({ value: v, label: v }))} onChange={(v) => setPaymentForm((p) => ({ ...p, paymentMode: v }))} /></div>
           <div className="raField"><label>Reference</label><input className="raInput" value={paymentForm.referenceNumber} onChange={(e) => setPaymentForm((p) => ({ ...p, referenceNumber: e.target.value }))} /></div>
         </div>
       </CommonModal>
@@ -2207,7 +2239,7 @@ export default function PurchaseInvoicesPage() {
               <input className="raInput" readOnly value={returnForm.invoiceNumber || "—"} />
             </div>
             <div className="raField">
-              <label>Vendor / Division</label>
+              <label>Party</label>
               <input className="raInput" readOnly value={returnForm.supplierLabel || "—"} />
             </div>
             <div className="raField">
@@ -2216,13 +2248,12 @@ export default function PurchaseInvoicesPage() {
             </div>
             <div className="raField">
               <label>Reason</label>
-              <select className="raInput" value={returnForm.returnReason} onChange={(e) => setReturnForm((p) => ({ ...p, returnReason: e.target.value }))}>
-                <option>DAMAGED</option>
-                <option>EXPIRED</option>
-                <option>EXCESS</option>
-                <option>QUALITY_ISSUE</option>
-                <option>OTHER</option>
-              </select>
+              <CommonSelectField
+                value={returnForm.returnReason}
+                includePlaceholder={false}
+                options={["DAMAGED", "EXPIRED", "EXCESS", "QUALITY_ISSUE", "OTHER"].map((v) => ({ value: v, label: v }))}
+                onChange={(v) => setReturnForm((p) => ({ ...p, returnReason: v }))}
+              />
             </div>
             <div className="raField sfmFull">
               <label>Notes</label>
@@ -2255,7 +2286,7 @@ export default function PurchaseInvoicesPage() {
                     <div className="piReturnBadge piReturnBadge_expiry" title={formatBatchExpiryRelativePhrase(it.expiryDate)}>
                       <span>Expiry</span>
                       <strong>
-                        {it.expiryDate}
+                        {formatBatchExpiryMonthYear(it.expiryDate) || it.expiryDate}
                         <span className="piReturnExpirySub"> · {formatBatchExpiryRelativePhrase(it.expiryDate)}</span>
                       </strong>
                     </div>
@@ -2417,17 +2448,12 @@ export default function PurchaseInvoicesPage() {
           </div>
           <div className="raField">
             <label>Payment Mode <span className="reqMark" aria-hidden="true">*</span></label>
-            <select
-              className="raInput"
+            <CommonSelectField
               value={bulkPaymentConfirm.paymentMode || "NEFT"}
-              onChange={(e) => setBulkPaymentConfirm((p) => ({ ...p, paymentMode: e.target.value }))}
-            >
-              <option value="CASH">CASH</option>
-              <option value="CHEQUE">CHEQUE</option>
-              <option value="NEFT">NEFT</option>
-              <option value="UPI">UPI</option>
-              <option value="OTHER">OTHER</option>
-            </select>
+              includePlaceholder={false}
+              options={["CASH", "CHEQUE", "NEFT", "UPI", "OTHER"].map((v) => ({ value: v, label: v }))}
+              onChange={(v) => setBulkPaymentConfirm((p) => ({ ...p, paymentMode: v }))}
+            />
           </div>
         </div>
       </CommonModal>
@@ -2471,8 +2497,8 @@ export default function PurchaseInvoicesPage() {
       />
       <ConfirmDialog
         open={dupConfirm.open}
-        title={`Possible duplicate ${isRetailer ? "supplier" : "division"} invoice`}
-        message={`${isRetailer ? "Supplier" : "Division"} invoice number "${dupConfirm.vendorInvoiceNumber}" already exists as ${dupConfirm.existingInvoiceNumber}.`}
+        title="Possible duplicate party invoice"
+        message={`Party invoice number "${dupConfirm.vendorInvoiceNumber}" already exists as ${dupConfirm.existingInvoiceNumber}.`}
         confirmLabel="Save anyway"
         cancelLabel="Cancel"
         danger={false}

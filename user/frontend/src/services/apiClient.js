@@ -58,6 +58,7 @@ async function apiFetch(method, url, body, opts, attempt = 0) {
   const res = await fetch(url, {
     method,
     headers,
+    cache: "no-store",
     ...(method !== "GET" ? { body: JSON.stringify(body || {}) } : {})
   });
 

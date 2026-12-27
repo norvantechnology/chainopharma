@@ -3,7 +3,7 @@ const { query, withTransaction } = require("../../shared/db");
 const { parseJsonBody } = require("../../shared/request");
 const { requirePermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
-const { clean, n, computeDerived, validate, computeExpiryStatus, normalizeLooseUnitNameForDb } = require("../../shared/productBatchCalc");
+const { clean, n, computeDerived, validate, computeExpiryStatus, normalizeLooseUnitNameForDb, normalizeExpiryMonthEnd } = require("../../shared/productBatchCalc");
 const { derivePackingUnits } = require("../../shared/packingUnits");
 const { getMfgCompany } = require("../../shared/mfgCompanyPolicy");
 const { refreshLowStockNotifications } = require("../../shared/lowStockInstantNotify");
@@ -65,7 +65,7 @@ async function handler(event) {
     drugName: product.drug_name,
     batchNo: clean(body.batchNo ?? cur.batch_no),
     barcode: clean(body.barcode ?? cur.barcode),
-    expiryDate: clean(body.expiryDate ?? String(cur.expiry_date || "").slice(0, 10)),
+    expiryDate: normalizeExpiryMonthEnd(body.expiryDate ?? String(cur.expiry_date || "").slice(0, 10)),
     mfgDate: clean(body.mfgDate ?? (cur.mfg_date ? String(cur.mfg_date).slice(0, 10) : "")),
 
     mrp: body.mrp ?? cur.mrp,
@@ -271,6 +271,17 @@ async function handler(event) {
       await withTransaction(async (q) => {
         await q(`SET LOCAL medico.allow_txn_delete = 'on'`);
         await q(`DELETE FROM inventory_txns WHERE account_id = $1 AND batch_id = $2 AND txn_type::text = 'OPENING'`, [ctx.accountId, id]);
+        // DELETE does not reverse the stock cache (trigger is INSERT-only). Recompute from remaining ledger first.
+        await q(
+          `
+          UPDATE product_batches
+          SET current_stock = COALESCE((SELECT SUM(qty) FROM inventory_txns WHERE batch_id = $1), 0),
+              current_free_stock = COALESCE((SELECT SUM(free_qty) FROM inventory_txns WHERE batch_id = $1), 0),
+              updated_at = now()
+          WHERE id = $1 AND account_id = $2
+          `,
+          [id, ctx.accountId]
+        );
         await q(
           `
           INSERT INTO inventory_txns (account_id, batch_id, txn_type, qty, free_qty, note, created_by_user_id)

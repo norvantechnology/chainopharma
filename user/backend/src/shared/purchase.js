@@ -22,6 +22,17 @@ function localCalendarYmd(d = new Date()) {
   return `${y}-${m}-${day}`;
 }
 
+/** Postgres DATE values arrive as local-midnight Date objects; keep the civil YYYY-MM-DD. */
+function dateOnlyYmd(v) {
+  if (v == null || v === "") return null;
+  if (v instanceof Date && Number.isFinite(v.getTime())) return localCalendarYmd(v);
+  const s = clean(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const dt = new Date(s);
+  if (Number.isFinite(dt.getTime())) return localCalendarYmd(dt);
+  return s.slice(0, 10) || null;
+}
+
 function addCalendarDaysYmd(ymd, days) {
   const s = clean(ymd);
   const [y, mo, da] = s.split("-").map(Number);
@@ -189,6 +200,7 @@ module.exports = {
   n,
   round2,
   localCalendarYmd,
+  dateOnlyYmd,
   addCalendarDaysYmd,
   ensureDateNotFuture,
   computeLineAmounts,

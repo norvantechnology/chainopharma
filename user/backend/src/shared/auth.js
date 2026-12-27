@@ -55,5 +55,15 @@ async function requirePermission(event, resource, action) {
   return auth;
 }
 
-module.exports = { requireAuth, requireApprovedUser, requirePermission };
+async function requireAnyPermission(event, pairs) {
+  const auth = await requireApprovedUser(event);
+  if (!auth.ok) return auth;
+  const userId = String(auth.claims?.sub || "");
+  for (const [resource, action] of pairs || []) {
+    if (await hasPermission(userId, resource, action)) return auth;
+  }
+  return { ok: false, resp: fail(403, "FORBIDDEN", "You do not have permission for this action") };
+}
+
+module.exports = { requireAuth, requireApprovedUser, requirePermission, requireAnyPermission };
 

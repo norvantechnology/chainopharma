@@ -2,7 +2,7 @@ const bcrypt = require("bcryptjs");
 const { created, fail } = require("../../shared/response");
 const { query } = require("../../shared/db");
 const { parseJsonBody } = require("../../shared/request");
-const { requirePermission } = require("../../shared/auth");
+const { requireAnyPermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
 const {
   clean,
@@ -37,7 +37,10 @@ async function nextCode(accountId) {
 }
 
 async function handler(event) {
-  const auth = await requirePermission(event, "MFG_COMPANIES", "ADD");
+  const auth = await requireAnyPermission(event, [
+    ["MFG_COMPANIES", "ADD"],
+    ["PRODUCT_BATCHES", "ADD"]
+  ]);
   if (!auth.ok) return auth.resp;
 
   const actorId = String(auth.claims?.sub || "");
