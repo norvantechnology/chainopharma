@@ -41,6 +41,105 @@
   color: var(--color-text);
   outline: none;
   cursor: pointer;
+  text-align: left;
+  display: flex;
+  align-items: center;
+}
+
+.csfSelectLabel {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csfSelectLabel_placeholder {
+  color: var(--color-text-3);
+  font-weight: 600;
+}
+
+.csfMenu {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 80%, var(--color-primary) 20%);
+  background: var(--color-card);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--color-card) 70%, transparent) inset,
+    0 18px 36px -16px color-mix(in srgb, var(--color-text) 28%, transparent);
+}
+
+.csfSearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 8px 4px;
+  padding: 0 10px;
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 86%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 88%, var(--color-card) 12%);
+  color: var(--color-text-3);
+}
+
+.csfSearch svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.csfSearchInput {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--color-text);
+}
+
+.csfOptions {
+  overflow: auto;
+  padding: 4px;
+  min-height: 0;
+}
+
+.csfOption {
+  width: 100%;
+  display: block;
+  text-align: left;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.csfOption_placeholder {
+  color: var(--color-text-3);
+}
+
+.csfOption_active,
+.csfOption:hover {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+.csfOption_selected {
+  color: var(--color-primary);
+}
+
+.csfEmpty {
+  padding: 12px 10px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--color-text-3);
 }
 
 .csf:hover {

@@ -1,6 +1,6 @@
 const { ok, fail } = require("../../shared/response");
 const { query } = require("../../shared/db");
-const { requirePermission } = require("../../shared/auth");
+const { requireAnyPermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
 
 function clean(v) {
@@ -21,7 +21,10 @@ async function existsForField({ accountId, field, value, excludeId }) {
 }
 
 async function handler(event) {
-  const auth = await requirePermission(event, "MFG_COMPANIES", "VIEW");
+  const auth = await requireAnyPermission(event, [
+    ["MFG_COMPANIES", "VIEW"],
+    ["PRODUCT_BATCHES", "ADD"]
+  ]);
   if (!auth.ok) return auth.resp;
 
   const actorId = String(auth.claims?.sub || "");

@@ -1,4 +1,6 @@
-const { clean, computeInvoiceTotals, computeLineAmounts, ensureDateNotFuture, n, addCalendarDaysYmd } = require("../../shared/purchase");
+const { clean, computeInvoiceTotals, computeLineAmounts, ensureDateNotFuture, n, addCalendarDaysYmd, dateOnlyYmd } = require("../../shared/purchase");
+const { parseHsnOrNull } = require("../../shared/productFields");
+const { normalizeExpiryMonthEnd } = require("../../shared/productBatchCalc");
 const { validateDivision, resolveDueDateFromDivision } = require("../../shared/divisionsCore");
 
 function isValidDateYmd(v) {
@@ -53,10 +55,15 @@ async function enrichAndValidateItems(q, accountId, party, itemsInput) {
     const productId = clean(raw.productId);
     const batchId = clean(raw.batchId);
     const batchNo = clean(raw.batchNo);
-    const expiryDate = clean(raw.expiryDate);
+    const expiryDate = normalizeExpiryMonthEnd(raw.expiryDate) || clean(raw.expiryDate);
     const mfgDate = clean(raw.mfgDate);
     const pack = clean(raw.pack);
-    const hsnCode = clean(raw.hsnCode);
+    const hsnParsed = parseHsnOrNull(raw.hsnCode ?? raw.hsn_code);
+    if (!hsnParsed.ok) {
+      errs.push(`Line ${i + 1}: ${hsnParsed.message}`);
+      continue;
+    }
+    const hsnCode = hsnParsed.value || "";
     const isNewBatch = Boolean(raw.isNewBatch || !batchId);
 
     if (!productId) {
@@ -84,7 +91,7 @@ async function enrichAndValidateItems(q, accountId, party, itemsInput) {
   const productIds = [...new Set(lineMetas.map((m) => m.productId))];
   const pr = await q(
     `
-    SELECT p.id, p.code, p.name, p.drug_name, p.mfg_company_id
+    SELECT p.id, p.code, p.name, p.drug_name, p.mfg_company_id, p.division_id, p.hsn_code
     FROM products p
     WHERE p.account_id = $1 AND p.deleted_at IS NULL AND p.id = ANY($2::uuid[])
     `,
@@ -115,8 +122,8 @@ async function enrichAndValidateItems(q, accountId, party, itemsInput) {
       continue;
     }
 
-    if (divisionMfgCompanyId && prod.mfg_company_id && String(prod.mfg_company_id) !== String(divisionMfgCompanyId)) {
-      errs.push(`Line ${i + 1}: product does not belong to this division's manufacturer.`);
+    if (divisionId && !productBelongsToDivision(prod, divisionId, divisionMfgCompanyId)) {
+      errs.push(`Line ${i + 1}: product does not belong to the selected division.`);
       continue;
     }
 
@@ -145,7 +152,7 @@ async function enrichAndValidateItems(q, accountId, party, itemsInput) {
       vendorId: vendorId || null,
       divisionId: divisionId || null,
       pack: pack || null,
-      hsnCode: hsnCode || null,
+      hsnCode: hsnCode || (parseHsnOrNull(prod.hsn_code).ok ? parseHsnOrNull(prod.hsn_code).value : null) || clean(prod.hsn_code) || null,
       isNewBatch: isNewBatch || !safeBatchId,
       ...calc
     });
@@ -179,36 +186,68 @@ async function validateInvoiceHeader(body) {
   };
 }
 
+function productBelongsToDivision(prod, divisionId, divisionMfgCompanyId) {
+  const want = clean(divisionId);
+  if (!want) return true;
+  const productDivisionId = prod?.division_id != null ? clean(prod.division_id) : "";
+  if (productDivisionId) return productDivisionId === want;
+  const mfgId = clean(divisionMfgCompanyId);
+  return Boolean(mfgId) && String(prod?.mfg_company_id || "") === mfgId;
+}
+
+function purchaseSourceOf(party) {
+  return party?.vendorId ? "VENDOR" : "DIVISION";
+}
+
+function resolvePartyDueDate(party, invoiceDate, dueDate) {
+  if (party?.vendorId) return resolveDueDate(invoiceDate, dueDate, party.creditSource);
+  return resolveDueDateFromDivision(invoiceDate, dueDate, party.creditSource);
+}
+
 async function resolvePurchaseParty(q, accountId, header) {
   const divisionId = clean(header.divisionId);
   const vendorId = clean(header.vendorId);
+
+  let vendor = null;
+  if (vendorId) {
+    const v = await validateVendor(q, accountId, vendorId);
+    if (!v.ok) return v;
+    vendor = v.vendor;
+  }
+
+  let division = null;
   if (divisionId) {
     const d = await validateDivision(q, accountId, divisionId);
     if (!d.ok) return d;
+    division = d.division;
+  }
+
+  if (vendor) {
+    return {
+      ok: true,
+      mode: "vendor",
+      divisionId: division ? divisionId : null,
+      vendorId,
+      divisionName: division ? division.name : null,
+      divisionMfgCompanyId: division ? division.mfg_company_id : null,
+      creditSource: vendor
+    };
+  }
+
+  // Legacy division-only invoices / CSV rows that omit party.
+  if (division) {
     return {
       ok: true,
       mode: "division",
       divisionId,
       vendorId: null,
-      divisionName: d.division.name,
-      divisionMfgCompanyId: d.division.mfg_company_id,
-      creditSource: d.division
+      divisionName: division.name,
+      divisionMfgCompanyId: division.mfg_company_id,
+      creditSource: division
     };
   }
-  if (vendorId) {
-    const v = await validateVendor(q, accountId, vendorId);
-    if (!v.ok) return v;
-    return {
-      ok: true,
-      mode: "vendor",
-      divisionId: null,
-      vendorId,
-      divisionName: null,
-      divisionMfgCompanyId: null,
-      creditSource: v.vendor
-    };
-  }
-  return { ok: false, message: "Division or vendor is required." };
+
+  return { ok: false, message: "Party is required." };
 }
 
 function mapInvoiceRow(row) {
@@ -219,7 +258,9 @@ function mapInvoiceRow(row) {
     ...row,
     total_amount: totalAmount,
     amount_paid: amountPaid,
-    balance_due: n(row.balance_due ?? totalAmount - amountPaid)
+    balance_due: n(row.balance_due ?? totalAmount - amountPaid),
+    invoice_date: dateOnlyYmd(row.invoice_date),
+    due_date: dateOnlyYmd(row.due_date)
   };
 }
 
@@ -292,6 +333,8 @@ module.exports = {
   enrichAndValidateItems,
   validateInvoiceHeader,
   resolvePurchaseParty,
+  purchaseSourceOf,
+  resolvePartyDueDate,
   mapInvoiceRow,
   insertPurchaseLineItemsMany
 };

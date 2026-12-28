@@ -17,6 +17,7 @@ import { parseApiError } from "../utils/api.js";
 import "./UsersPage.css";
 import { can } from "../utils/access.js";
 import UserDetailPanel from "../components/UserDetailPanel.jsx";
+import CommonSelectField from "../components/CommonSelectField.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import AccountUserModal from "../components/AccountUserModal.jsx";
 import { NAV_LABELS } from "../constants/navLabels.js";
@@ -239,32 +240,24 @@ export default function UsersPage() {
                   header: "Custom role",
                   sortable: false,
                   render: (u) => (
-                    <select
-                      className="uupMiniSelect"
-                      value={u.custom_role_id || ""}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={async (e) => {
-                        const next = e.target.value;
-                        if (!canUpdateUsers) return;
-                        if (!next) return;
-                        setBusy(true);
-                        const resp = await assignAccountUserRole(u.id, next);
-                        if (resp.status >= 200 && resp.status < 300 && resp.json?.ok) {
-                          await refresh();
-                        }
-                        setBusy(false);
-                      }}
-                      disabled={busy || !canUpdateUsers}
-                    >
-                      <option value="" disabled>
-                        Select role
-                      </option>
-                      {roles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <CommonSelectField
+                        value={u.custom_role_id || ""}
+                        placeholder="Select role"
+                        disabled={busy || !canUpdateUsers}
+                        options={roles.map((r) => ({ value: r.id, label: r.name }))}
+                        onChange={async (next) => {
+                          if (!canUpdateUsers) return;
+                          if (!next) return;
+                          setBusy(true);
+                          const resp = await assignAccountUserRole(u.id, next);
+                          if (resp.status >= 200 && resp.status < 300 && resp.json?.ok) {
+                            await refresh();
+                          }
+                          setBusy(false);
+                        }}
+                      />
+                    </div>
                   )
                 },
                 {

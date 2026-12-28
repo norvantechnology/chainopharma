@@ -57,6 +57,48 @@
   color: var(--color-text-4);
 }
 
+.cdp_typed {
+  position: relative;
+}
+
+.cdpInput_text {
+  cursor: text;
+  font-weight: 650;
+}
+
+.cdpInput_text::placeholder {
+  color: var(--color-text-4);
+  font-weight: 650;
+}
+
+.cdpInputIconBtn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: color-mix(in srgb, var(--color-primary) 70%, var(--color-text-3));
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cdpInputIconBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cdpInputIconBtn svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
 .cdpInputIcon {
   position: absolute;
   right: 10px;

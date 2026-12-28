@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import CommonModal from "./CommonModal.jsx";
 import "./MasterModalForm.css";
 import MasterSelectWithCreate from "./MasterSelectWithCreate.jsx";
+import CommonSelectField from "./CommonSelectField.jsx";
 import { checkProductName } from "../services/productService.js";
 import { toDivisionOption } from "../utils/divisionLabel.js";
 import { isRetailerAuth } from "../utils/businessRole.js";
@@ -132,7 +133,24 @@ export default function ProductMasterModal({
     return (divisionOptions || []).find((d) => String(d.id) === id) || null;
   }, [form.divisionId, divisionOptions]);
 
-  const derivedMfgCompanyId = selectedDivision ? String(selectedDivision.mfg_company_id || "") : String(form.mfgCompanyId || "");
+  const derivedMfgCompanyId = String(form.mfgCompanyId || "") || (selectedDivision ? String(selectedDivision.mfg_company_id || "") : "");
+
+  const divisionChoices = useMemo(() => {
+    const mfg = String(form.mfgCompanyId || "").trim();
+    const rows = mfg
+      ? (divisionOptions || []).filter((d) => String(d.mfg_company_id || "") === mfg)
+      : divisionOptions || [];
+    return rows.map((d) => ({ ...toDivisionOption(d), value: String(d.id) }));
+  }, [divisionOptions, form.mfgCompanyId]);
+
+  const mfgChoices = useMemo(
+    () =>
+      (mfgCompanyOptions || []).map((m) => ({
+        value: String(m.id),
+        label: `${m.name || ""}${m.short_name ? ` (${m.short_name})` : ""}`
+      })),
+    [mfgCompanyOptions]
+  );
 
   const selectedMfg = useMemo(() => {
     const id = derivedMfgCompanyId;
@@ -199,6 +217,8 @@ export default function ProductMasterModal({
     }
     if (form.salesGST && !GST_OPTIONS.includes(String(form.salesGST))) out.salesGST = "Choose a valid GST slab.";
     if (form.purchaseGST && !GST_OPTIONS.includes(String(form.purchaseGST))) out.purchaseGST = "Choose a valid GST slab.";
+    const hsn = clean(form.hsnCode).replace(/\s+/g, "");
+    if (hsn && !/^\d{4}(\d{2}){0,2}$/.test(hsn)) out.hsnCode = "HSN code must be 4, 6, or 8 digits.";
     if (!isRetailer) {
       const freeN = Number(form.schemeQtyFree);
       const paidN = Number(form.schemeQtyPaid);
@@ -222,6 +242,10 @@ export default function ProductMasterModal({
     setForm((p) => ({ ...p, [k]: v }));
   }
 
+  function setPurchaseGST(v) {
+    setForm((p) => ({ ...p, purchaseGST: v, salesGST: v }));
+  }
+
   function buildPayload() {
     const payload = {
       ...(mode === "add" ? { code: clean(form.code) || undefined } : {}),
@@ -229,7 +253,7 @@ export default function ProductMasterModal({
       drugName: clean(form.drugName) || undefined,
       divisionId: clean(form.divisionId) || undefined,
       mfgCompanyId: clean(form.mfgCompanyId) || undefined,
-      hsnCode: clean(form.hsnCode) || undefined,
+      hsnCode: clean(form.hsnCode).replace(/\s+/g, "") || undefined,
       rackLocation: clean(form.rackLocation) || undefined,
       packing: clean(form.packing) || undefined,
       bulkPack: clean(form.bulkPack) || undefined,
@@ -331,18 +355,39 @@ export default function ProductMasterModal({
                           if (onRefreshMfg) await onRefreshMfg();
                         }}
                         placeholder="Select division"
-                        options={(divisionOptions || []).map((d) => ({ ...toDivisionOption(d), value: String(d.id) }))}
+                        options={divisionChoices}
                       />
                       {errors.divisionId && (touched.divisionId || clean(form.name).length > 0) ? <div className="mfzErr">{errors.divisionId}</div> : null}
                     </div>
 
                     <div className="mfzField mfz12">
                       <div className="mfzLabel">Manufacturer</div>
-                      <input
-                        className="mfzInput"
-                        readOnly
-                        value={selectedMfg ? `${selectedMfg.name || ""}${selectedMfg.short_name ? ` (${selectedMfg.short_name})` : ""}` : ""}
-                        placeholder="Select a division first"
+                      <MasterSelectWithCreate
+                        kind="mfgCompany"
+                        selectClassName="mfzInput"
+                        value={String(form.mfgCompanyId || "")}
+                        disabled={busy || readOnly}
+                        onChange={(v, createdRow) => {
+                          const id = v != null ? String(v) : "";
+                          if (createdRow && String(createdRow.id) === id && onRefreshMfg) {
+                            onRefreshMfg();
+                          }
+                          setForm((p) => {
+                            const current = (divisionOptions || []).find((d) => String(d.id) === String(p.divisionId || ""));
+                            const keepDivision = Boolean(id && current && String(current.mfg_company_id || "") === id);
+                            return {
+                              ...p,
+                              mfgCompanyId: id,
+                              divisionId: keepDivision ? p.divisionId : ""
+                            };
+                          });
+                        }}
+                        onListsRefresh={async () => {
+                          if (onRefreshMfg) await onRefreshMfg();
+                        }}
+                        placeholder="Select manufacturer"
+                        options={mfgChoices}
+                        buttonTitle="Create manufacturer"
                       />
                       {selectedMfg
                         ? (() => {
@@ -354,7 +399,9 @@ export default function ProductMasterModal({
                             ].filter(Boolean);
                             return parts.length ? <div className="mfzHelp">{parts.join(" · ")}</div> : null;
                           })()
-                        : null}
+                        : (
+                          <div className="mfzHelp">Add a manufacturer, then choose or create its division.</div>
+                        )}
                     </div>
                   </>
                 ) : (
@@ -376,10 +423,8 @@ export default function ProductMasterModal({
                         if (onRefreshMfg) await onRefreshMfg();
                       }}
                       placeholder="Optional  brand or company"
-                      options={(mfgCompanyOptions || []).map((m) => ({
-                        value: String(m.id),
-                        label: `${m.name || ""}${m.short_name ? ` (${m.short_name})` : ""}`
-                      }))}
+                      options={mfgChoices}
+                      buttonTitle="Create manufacturer"
                     />
                   </div>
                 )}
@@ -421,29 +466,29 @@ export default function ProductMasterModal({
                   <input className="mfzInput" value={form.drugName} readOnly={readOnly} onChange={(e) => setField("drugName", e.target.value)} />
                 </div>
 
+                <div className={isRetailer ? "mfzField mfz6" : "mfzField mfz12"}>
+                  <div className="mfzLabel">HSN code</div>
+                  <input
+                    className="mfzInput"
+                    value={form.hsnCode}
+                    readOnly={readOnly}
+                    inputMode="numeric"
+                    onChange={(e) => setField("hsnCode", e.target.value)}
+                    placeholder="e.g. 3004"
+                  />
+                  {errors.hsnCode ? <div className="mfzErr">{errors.hsnCode}</div> : null}
+                </div>
                 {isRetailer ? (
-                  <>
-                    <div className="mfzField mfz6">
-                      <div className="mfzLabel">HSN</div>
-                      <input
-                        className="mfzInput"
-                        value={form.hsnCode}
-                        readOnly={readOnly}
-                        onChange={(e) => setField("hsnCode", e.target.value)}
-                        placeholder="e.g. 3004"
-                      />
-                    </div>
-                    <div className="mfzField mfz6">
-                      <div className="mfzLabel">Rack or shelf</div>
-                      <input
-                        className="mfzInput"
-                        value={form.rackLocation}
-                        readOnly={readOnly}
-                        onChange={(e) => setField("rackLocation", e.target.value)}
-                        placeholder="e.g. A-3, cold chain"
-                      />
-                    </div>
-                  </>
+                  <div className="mfzField mfz6">
+                    <div className="mfzLabel">Rack or shelf</div>
+                    <input
+                      className="mfzInput"
+                      value={form.rackLocation}
+                      readOnly={readOnly}
+                      onChange={(e) => setField("rackLocation", e.target.value)}
+                      placeholder="e.g. A-3, cold chain"
+                    />
+                  </div>
                 ) : null}
               </div>
             </div>
@@ -493,26 +538,24 @@ export default function ProductMasterModal({
               <div className="mfzGrid">
                 <div className="mfzField mfz6">
                   <div className="mfzLabel">Purchase GST %</div>
-                  <select className="mfzInput" value={form.purchaseGST} disabled={readOnly} onChange={(e) => setField("purchaseGST", e.target.value)}>
-                    <option value="">Select</option>
-                    {GST_OPTIONS.map((g) => (
-                      <option key={g} value={g}>
-                        {g}%
-                      </option>
-                    ))}
-                  </select>
+                  <CommonSelectField
+                    value={form.purchaseGST}
+                    disabled={readOnly}
+                    placeholder="Select"
+                    options={GST_OPTIONS.map((g) => ({ value: String(g), label: `${g}%` }))}
+                    onChange={(v) => setPurchaseGST(v)}
+                  />
                   {errors.purchaseGST ? <div className="mfzErr">{errors.purchaseGST}</div> : null}
                 </div>
                 <div className="mfzField mfz6">
                   <div className="mfzLabel">Sales GST %</div>
-                  <select className="mfzInput" value={form.salesGST} disabled={readOnly} onChange={(e) => setField("salesGST", e.target.value)}>
-                    <option value="">Select</option>
-                    {GST_OPTIONS.map((g) => (
-                      <option key={g} value={g}>
-                        {g}%
-                      </option>
-                    ))}
-                  </select>
+                  <CommonSelectField
+                    value={form.salesGST}
+                    disabled={readOnly}
+                    placeholder="Select"
+                    options={GST_OPTIONS.map((g) => ({ value: String(g), label: `${g}%` }))}
+                    onChange={(v) => setField("salesGST", v)}
+                  />
                   {errors.salesGST ? <div className="mfzErr">{errors.salesGST}</div> : null}
                 </div>
               </div>

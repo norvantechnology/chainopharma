@@ -5,6 +5,7 @@ import AppShell from "../layouts/AppShell.jsx";
 import CommonTable from "../components/CommonTable.jsx";
 import CommonModal from "../components/CommonModal.jsx";
 import CommonDatePicker from "../components/CommonDatePicker.jsx";
+import CommonSelectField from "../components/CommonSelectField.jsx";
 import { readAuth } from "../services/authStorage.js";
 import { can } from "../utils/access.js";
 import { listCustomers } from "../services/customerService.js";
@@ -228,12 +229,11 @@ export default function CustomerPaymentsPage() {
             }
             return next;
           })} onListsRefresh={refreshCustomersOnly} placeholder="Select customer" options={customers.map((c) => ({ value: c.id, label: c.name }))} /></div>
-          <div className="raField"><label>Invoice</label><select className="raInput" value={form.salesInvoiceId} disabled={paymentKind === "ON_ACCOUNT"} onChange={(e) => {
-            const invoiceId = e.target.value;
+          <div className="raField"><label>Invoice</label><CommonSelectField value={form.salesInvoiceId} disabled={paymentKind === "ON_ACCOUNT"} placeholder="On Account / Advance" options={(invoicesPayable || []).filter((x) => !form.customerId || String(x.customer_id) === String(form.customerId)).map((inv) => ({ value: inv.id, label: `${inv.invoice_number} (Bal ₹${Number(inv.balance_due || 0).toFixed(2)})` }))} onChange={(invoiceId) => {
             const inv = (invoicesPayable || []).find((x) => String(x.id) === String(invoiceId));
             const balance = Number(inv?.balance_due || 0);
             setForm((p) => ({ ...p, salesInvoiceId: invoiceId, amount: Number(p.useAdvanceFirst ? Math.max(0, balance - Number(advanceHint.apply || 0)) : balance).toFixed(2) }));
-          }}><option value="">On Account / Advance</option>{invoicesPayable.filter((x) => !form.customerId || String(x.customer_id) === String(form.customerId)).map((inv) => <option key={inv.id} value={inv.id}>{inv.invoice_number} (Bal ₹{Number(inv.balance_due || 0).toFixed(2)})</option>)}</select></div>
+          }} /></div>
           {form.salesInvoiceId ? (
             <label className="sfmCheck">
               <input
@@ -267,7 +267,7 @@ export default function CustomerPaymentsPage() {
             <label>Cash received now <span className="reqMark" aria-hidden="true">*</span></label>
             <input className="raInput" type="number" min="0" value={form.amount} disabled={Boolean(form.salesInvoiceId) && Boolean(form.useAdvanceFirst)} onChange={(e) => setForm((p) => ({ ...p, amount: e.target.value }))} />
           </div>
-          <div className="raField"><label>Mode</label><select className="raInput" value={form.paymentMode} onChange={(e) => setForm((p) => ({ ...p, paymentMode: e.target.value }))}><option>CASH</option><option>CHEQUE</option><option>NEFT</option><option>UPI</option><option>CARD</option><option>OTHER</option></select></div>
+          <div className="raField"><label>Mode</label><CommonSelectField value={form.paymentMode} includePlaceholder={false} options={["CASH", "CHEQUE", "NEFT", "UPI", "CARD", "OTHER"].map((v) => ({ value: v, label: v }))} onChange={(v) => setForm((p) => ({ ...p, paymentMode: v }))} /></div>
           <div className="raField"><label>Reference</label><input className="raInput" value={form.referenceNumber} onChange={(e) => setForm((p) => ({ ...p, referenceNumber: e.target.value }))} /></div>
           
         </div></div></div>

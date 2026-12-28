@@ -5,6 +5,7 @@ import AppShell from "../layouts/AppShell.jsx";
 import CommonTable from "../components/CommonTable.jsx";
 import CommonModal from "../components/CommonModal.jsx";
 import CommonDatePicker from "../components/CommonDatePicker.jsx";
+import CommonSelectField from "../components/CommonSelectField.jsx";
 import { readAuth } from "../services/authStorage.js";
 import { can } from "../utils/access.js";
 import { isRetailerAuth } from "../utils/businessRole.js";
@@ -18,7 +19,6 @@ import {
   listVendorPayments
 } from "../services/purchaseService.js";
 import { parseApiError } from "../utils/api.js";
-import { toDivisionOption } from "../utils/divisionLabel.js";
 import { emitToast } from "../services/toastBus.js";
 import { NAV_LABELS } from "../constants/navLabels.js";
 import { IconAdvancePayment, IconWallet } from "../components/ui/AppIcons.jsx";
@@ -82,25 +82,35 @@ export default function VendorPaymentsPage() {
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined
     };
-    const fetchPayments = isRetailer
-      ? listVendorPayments({ ...params, vendorId: partyFilter || undefined })
-      : listDivisionPayments({ ...params, divisionId: partyFilter || undefined });
-
-    const masterPromise = isRetailer
-      ? listVendors({ limit: 500, sortBy: "name", sortDir: "asc" })
+    const vendorPayPromise = listVendorPayments({ ...params, vendorId: partyFilter || undefined });
+    const divisionPayPromise = isRetailer
+      ? Promise.resolve(null)
+      : listDivisionPayments({ ...params, divisionId: undefined });
+    const masterPromise = listVendors({ limit: 500, sortBy: "name", sortDir: "asc" });
+    const divisionMasterPromise = isRetailer
+      ? Promise.resolve(null)
       : listDivisions({ limit: 500, sortBy: "name", sortDir: "asc" });
 
-    const [r, m, i] = await Promise.all([
-      fetchPayments,
+    const [r, dPay, m, dMaster, i] = await Promise.all([
+      vendorPayPromise,
+      divisionPayPromise,
       masterPromise,
+      divisionMasterPromise,
       listPurchaseInvoices({ limit: 500 })
     ]);
-    if (r.status >= 200 && r.status < 300 && r.json?.ok) setRows(r.json?.data?.items || []);
-    else if (r.status !== 401) emitToast({ type: "error", message: parseApiError(r) });
-    if (m.status >= 200 && m.status < 300 && m.json?.ok) {
-      if (isRetailer) setVendors(m.json?.data?.vendors || []);
-      else setDivisions(m.json?.data?.divisions || []);
-    }
+    const vendorRows = r.status >= 200 && r.status < 300 && r.json?.ok ? r.json?.data?.items || [] : [];
+    const divisionRows = dPay && dPay.status >= 200 && dPay.status < 300 && dPay.json?.ok ? dPay.json?.data?.items || [] : [];
+    if (r.status >= 200 && r.status < 300 && r.json?.ok) {
+      const merged = [
+        ...vendorRows.map((x) => ({ ...x, party_name: x.vendor_name || "", _kind: "PARTY" })),
+        ...(!partyFilter
+          ? divisionRows.map((x) => ({ ...x, party_name: x.division_name || "", vendor_name: x.division_name || "", _kind: "DIVISION" }))
+          : [])
+      ].sort((a, b) => String(b.payment_date || "").localeCompare(String(a.payment_date || "")));
+      setRows(merged);
+    } else if (r.status !== 401) emitToast({ type: "error", message: parseApiError(r) });
+    if (m.status >= 200 && m.status < 300 && m.json?.ok) setVendors(m.json?.data?.vendors || []);
+    if (dMaster && dMaster.status >= 200 && dMaster.status < 300 && dMaster.json?.ok) setDivisions(dMaster.json?.data?.divisions || []);
     if (i.status >= 200 && i.status < 300 && i.json?.ok) setInvoices(i.json?.data?.items || []);
     setBusy(false);
   }
@@ -109,24 +119,18 @@ export default function VendorPaymentsPage() {
   }, [canView, isRetailer, search, partyFilter, invoiceFilter, modeFilter, dateFrom, dateTo]);
 
   const partyOptions = useMemo(() => {
-    if (isRetailer) {
-      return [
-        { value: "", label: "All suppliers" },
-        ...(vendors || [])
-          .filter((v) => Boolean(v.is_active) || String(v.id) === String(partyFilter || ""))
-          .map((v) => ({
-            value: String(v.id),
-            label: `${v.name || ""}${v.code ? ` (${v.code})` : ""}`
-          }))
-      ];
-    }
     return [
-      { value: "", label: "All divisions" },
-      ...divisions.map((x) => toDivisionOption(x))
+      { value: "", label: "All parties" },
+      ...(vendors || [])
+        .filter((v) => Boolean(v.is_active) || String(v.id) === String(partyFilter || ""))
+        .map((v) => ({
+          value: String(v.id),
+          label: `${v.name || ""}${v.code ? ` (${v.code})` : ""}`
+        }))
     ];
-  }, [isRetailer, vendors, divisions, partyFilter]);
+  }, [vendors, partyFilter]);
 
-  const pageTitle = isRetailer ? "Supplier Payments" : NAV_LABELS.divisionPayments;
+  const pageTitle = NAV_LABELS.partyPayments;
   const invoiceOptions = useMemo(() => {
     return (invoices || []).filter((x) => String(x.status || "").toUpperCase() === "CONFIRMED" && Number(x.balance_due || 0) > 0);
   }, [invoices]);
@@ -137,7 +141,7 @@ export default function VendorPaymentsPage() {
         <div className="pageWrap">
           <div className="pageCard">
             <div className="raTitle">{pageTitle}</div>
-            <div className="raSub">You do not have permission to view {isRetailer ? "supplier" : "division"} payments.</div>
+            <div className="raSub">You do not have permission to view party payments.</div>
           </div>
         </div>
       </AppShell>
@@ -163,7 +167,7 @@ export default function VendorPaymentsPage() {
             filters={[
               {
                 id: "party",
-                label: isRetailer ? "Supplier" : "Division",
+                label: "Party",
                 value: partyFilter,
                 onChange: setPartyFilter,
                 options: partyOptions
@@ -193,7 +197,7 @@ export default function VendorPaymentsPage() {
               { id: "to", label: "To", type: "date", value: dateTo, onChange: setDateTo }
             ]}
             primaryAction={{
-              label: isRetailer ? "Record supplier payment" : "Record division payment",
+              label: "Record party payment",
               onClick: () => {
                 setPaymentKind("INVOICE");
                 setForm({
@@ -214,8 +218,8 @@ export default function VendorPaymentsPage() {
               { id: "payment_date", header: "Date", render: (r) => String(r.payment_date || "").slice(0, 10) },
               {
                 id: "party_name",
-                header: isRetailer ? "Supplier" : "Division",
-                render: (r) => (isRetailer ? r.vendor_name || "" : r.division_name || "")
+                header: "Party",
+                render: (r) => r.party_name || r.vendor_name || r.division_name || ""
               },
               { id: "invoice_number", header: "Invoice", render: (r) => r.invoice_number || "" },
               { id: "amount", header: "Amount", align: "right", render: (r) => Number(r.amount || 0).toFixed(2) },
@@ -230,9 +234,7 @@ export default function VendorPaymentsPage() {
       <CommonModal
         open={open}
         title={
-          paymentKind === "ON_ACCOUNT"
-            ? (isRetailer ? "Record Supplier Advance" : "Record Division Advance")
-            : (isRetailer ? "Record Supplier Payment" : "Record Division Payment")
+          paymentKind === "ON_ACCOUNT" ? "Record Party Advance" : "Record Party Payment"
         }
         subtitle=""
         icon={paymentKind === "ON_ACCOUNT" ? <IconAdvancePayment /> : <IconWallet />}
@@ -243,7 +245,15 @@ export default function VendorPaymentsPage() {
             <button
               className="sfmBtnPrimary"
               type="button"
-              disabled={busy || !form.partyId || !form.paymentDate || !(Number(form.amount) > 0) || (paymentKind === "INVOICE" && !form.purchaseInvoiceId)}
+              disabled={
+                busy ||
+                !form.paymentDate ||
+                !(Number(form.amount) > 0) ||
+                (paymentKind === "INVOICE"
+                  ? !form.purchaseInvoiceId ||
+                    (!form.partyId && !invoiceOptions.find((x) => String(x.id) === String(form.purchaseInvoiceId) && !x.vendor_id && x.division_id))
+                  : !form.partyId)
+              }
               onClick={async () => {
                 setBusy(true);
                 const payload = {
@@ -255,16 +265,17 @@ export default function VendorPaymentsPage() {
                 };
                 if (paymentKind === "INVOICE") payload.purchaseInvoiceId = form.purchaseInvoiceId;
                 let r;
-                if (isRetailer) {
+                const selectedInvoice = invoiceOptions.find((x) => String(x.id) === String(form.purchaseInvoiceId));
+                if (paymentKind === "INVOICE" && selectedInvoice && !selectedInvoice.vendor_id && selectedInvoice.division_id) {
+                  r = await createDivisionPayment({
+                    ...payload,
+                    divisionId: selectedInvoice.division_id
+                  });
+                } else {
                   r = await createVendorPayment({
                     ...payload,
                     vendorId: form.partyId,
                     allocationType: paymentKind
-                  });
-                } else {
-                  r = await createDivisionPayment({
-                    ...payload,
-                    divisionId: form.partyId
                   });
                 }
                 if (r.status >= 200 && r.status < 300 && r.json?.ok) {
@@ -283,39 +294,40 @@ export default function VendorPaymentsPage() {
           <div className="sfmSection">
             <div className="sfmSectionHead">
               <div className="sfmTitle">Payment details</div>
-              {isRetailer ? (
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button type="button" className={`sfmBtnGhost${paymentKind === "INVOICE" ? " active" : ""}`} onClick={() => setPaymentKind("INVOICE")}>Invoice</button>
-                  <button type="button" className={`sfmBtnGhost${paymentKind === "ON_ACCOUNT" ? " active" : ""}`} onClick={() => { setPaymentKind("ON_ACCOUNT"); setForm((p) => ({ ...p, purchaseInvoiceId: "" })); }}>Advance</button>
-                </div>
-              ) : null}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className={`sfmBtnGhost${paymentKind === "INVOICE" ? " active" : ""}`} onClick={() => setPaymentKind("INVOICE")}>Invoice</button>
+                <button type="button" className={`sfmBtnGhost${paymentKind === "ON_ACCOUNT" ? " active" : ""}`} onClick={() => { setPaymentKind("ON_ACCOUNT"); setForm((p) => ({ ...p, purchaseInvoiceId: "" })); }}>Advance</button>
+              </div>
             </div>
             <div className="sfmGrid">
               <div className="raField">
-                <label>{isRetailer ? "Supplier" : "Division"} <span className="reqMark" aria-hidden="true">*</span></label>
-                <select className="raInput" value={form.partyId} onChange={(e) => setForm((p) => ({ ...p, partyId: e.target.value }))}>
-                  <option value="">Select</option>
-                  {partyOptions.filter((o) => o.value).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
+                <label>Party <span className="reqMark" aria-hidden="true">*</span></label>
+                <CommonSelectField
+                  value={form.partyId}
+                  placeholder="Select"
+                  options={partyOptions.filter((o) => o.value).map((o) => ({ value: o.value, label: o.label }))}
+                  onChange={(v) => setForm((p) => ({ ...p, partyId: v }))}
+                />
               </div>
               {paymentKind === "INVOICE" ? (
                 <div className="raField">
                   <label>Invoice <span className="reqMark" aria-hidden="true">*</span></label>
-                  <select className="raInput" value={form.purchaseInvoiceId} onChange={(e) => {
-                    const invoiceId = e.target.value;
-                    const inv = invoiceOptions.find((x) => String(x.id) === String(invoiceId));
-                    setForm((p) => ({ ...p, purchaseInvoiceId: invoiceId, amount: inv ? Number(inv.balance_due || 0).toFixed(2) : p.amount }));
-                  }}>
-                    <option value="">Select invoice</option>
-                    {invoiceOptions
-                      .filter((x) => !form.partyId || String(isRetailer ? x.vendor_id : x.division_id) === String(form.partyId))
-                      .map((x) => <option key={x.id} value={x.id}>{x.invoice_number} (Bal ₹{Number(x.balance_due || 0).toFixed(2)})</option>)}
-                  </select>
+                  <CommonSelectField
+                    value={form.purchaseInvoiceId}
+                    placeholder="Select invoice"
+                    options={invoiceOptions
+                      .filter((x) => !form.partyId || String(x.vendor_id || "") === String(form.partyId) || (!x.vendor_id && x.division_id))
+                      .map((x) => ({ value: x.id, label: `${x.invoice_number} (Bal ₹${Number(x.balance_due || 0).toFixed(2)})` }))}
+                    onChange={(invoiceId) => {
+                      const inv = invoiceOptions.find((x) => String(x.id) === String(invoiceId));
+                      setForm((p) => ({ ...p, purchaseInvoiceId: invoiceId, amount: inv ? Number(inv.balance_due || 0).toFixed(2) : p.amount }));
+                    }}
+                  />
                 </div>
               ) : null}
               <div className="raField"><label>Date <span className="reqMark" aria-hidden="true">*</span></label><CommonDatePicker value={form.paymentDate} onChange={(v) => setForm((p) => ({ ...p, paymentDate: v }))} ariaLabel="Payment date" /></div>
               <div className="raField"><label>Amount <span className="reqMark" aria-hidden="true">*</span></label><input className="raInput" type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm((p) => ({ ...p, amount: e.target.value }))} /></div>
-              <div className="raField"><label>Mode</label><select className="raInput" value={form.paymentMode} onChange={(e) => setForm((p) => ({ ...p, paymentMode: e.target.value }))}><option>CASH</option><option>UPI</option><option>CARD</option><option>CHEQUE</option><option>NEFT</option><option>OTHER</option></select></div>
+              <div className="raField"><label>Mode</label><CommonSelectField value={form.paymentMode} includePlaceholder={false} options={["CASH", "UPI", "CARD", "CHEQUE", "NEFT", "OTHER"].map((v) => ({ value: v, label: v }))} onChange={(v) => setForm((p) => ({ ...p, paymentMode: v }))} /></div>
               <div className="raField"><label>Reference</label><input className="raInput" value={form.referenceNumber} onChange={(e) => setForm((p) => ({ ...p, referenceNumber: e.target.value }))} /></div>
             </div>
           </div>

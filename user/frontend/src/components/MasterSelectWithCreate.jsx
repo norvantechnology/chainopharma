@@ -14,7 +14,7 @@ const PERM = {
 };
 
 const KIND_LABEL = {
-  vendor: "vendor",
+  vendor: "party",
   division: "division",
   customer: "customer",
   product: "product",
@@ -45,7 +45,9 @@ export default function MasterSelectWithCreate({
   const allowCreate =
     kind === "division"
       ? can("DIVISIONS", "ADD") || can("VENDORS", "ADD")
-      : perm && can(perm[0], perm[1]);
+      : kind === "mfgCompany"
+        ? can("MFG_COMPANIES", "ADD") || can("PRODUCT_BATCHES", "ADD")
+        : perm && can(perm[0], perm[1]);
   const label = KIND_LABEL[kind] || "record";
   const effectiveSelectClass = `${selectClassName || ""} ${kind === "division" || kind === "product" ? "mswStrong" : ""}`.trim();
 

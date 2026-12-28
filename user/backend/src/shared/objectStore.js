@@ -7,26 +7,36 @@ const { getS3Client, getBucket, getS3Region, getPublicBaseUrl } = require("./s3C
 
 function storageMode() {
   const m = String(process.env.S3_STORAGE || "").trim().toLowerCase();
-  if (m === "local" || m === "disk") return "local";
   if (m === "s3" || m === "minio") return "s3";
-  // Auto: use local disk when endpoint points at loopback without a reachable S3, or S3_STORAGE unset + no credentials for cloud
-  if (String(process.env.S3_ENDPOINT || "").includes("127.0.0.1") && !process.env.S3_FORCE_REMOTE) {
-    // Prefer local filesystem companion to /media nginx alias when MinIO/S3 is not available
-    if (String(process.env.S3_USE_LOCAL_DISK || "1") === "1") return "local";
-  }
-  return "s3";
+  if (m === "local" || m === "disk") return "local";
+  // Default to local server folder until S3 is explicitly enabled via S3_STORAGE=s3
+  return "local";
 }
 
 function localRoot() {
-  return String(process.env.S3_LOCAL_ROOT || "/var/lib/chainopharma/uploads").trim();
+  const configured = String(process.env.S3_LOCAL_ROOT || process.env.LOCAL_UPLOADS_DIR || "").trim();
+  if (configured) return configured;
+  const prodDefault = "/var/lib/chainopharma/uploads";
+  try {
+    if (fs.existsSync(prodDefault)) return prodDefault;
+  } catch {
+    /* ignore */
+  }
+  return path.join(__dirname, "..", "..", "uploads");
 }
 
 function publicUrlForKey(key) {
+  const cleanKey = String(key || "").replace(/^\/+/, "");
   const base = getPublicBaseUrl();
-  if (base) return `${base.replace(/\/+$/, "")}/${String(key).replace(/^\/+/, "")}`;
+  if (base) return `${base.replace(/\/+$/, "")}/${cleanKey}`;
+  if (storageMode() === "local") {
+    const publicApi = String(process.env.PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
+    if (publicApi) return `${publicApi}/media/${cleanKey}`;
+    return `/media/${cleanKey}`;
+  }
   const bucket = getBucket();
   const region = getS3Region();
-  return `https://${bucket}.s3.${region}.amazonaws.com/${encodeURIComponent(key).replace(/%2F/g, "/")}`;
+  return `https://${bucket}.s3.${region}.amazonaws.com/${encodeURIComponent(cleanKey).replace(/%2F/g, "/")}`;
 }
 
 async function putObject({ key, body, contentType }) {

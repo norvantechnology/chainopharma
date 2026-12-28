@@ -2,6 +2,7 @@ import { InlineButtonProgress } from "./ui/buttons.jsx";
 import { useEffect, useMemo, useState } from "react";
 import CommonModal from "./CommonModal.jsx";
 import CommonDatePicker from "./CommonDatePicker.jsx";
+import CommonSelectField from "./CommonSelectField.jsx";
 import PhoneInput, { validatePhone } from "./PhoneInput.jsx";
 import "./MasterModalForm.css";
 import "./CustomerMasterModal.css";
@@ -141,28 +142,25 @@ export default function CustomerMasterModal({
 
                 <div className="mfzField mfz4">
                   <div className="mfzLabel">Type</div>
-                  <select
-                    className="mfzInput"
+                  <CommonSelectField
                     value={form.customerType}
                     disabled={busy}
-                    onChange={(e) =>
+                    includePlaceholder={false}
+                    ariaLabel="Customer type"
+                    options={[
+                      ...typeOptions.map((t) => ({ value: t, label: t })),
+                      ...(!typeOptions.includes(form.customerType) && form.customerType
+                        ? [{ value: form.customerType, label: form.customerType }]
+                        : [])
+                    ]}
+                    onChange={(v) =>
                       setForm((p) => {
-                        const next = { ...p, customerType: e.target.value };
-                        if (isRetailer) next.isCashCustomer = e.target.value === "PATIENT";
+                        const next = { ...p, customerType: v };
+                        if (isRetailer) next.isCashCustomer = v === "PATIENT";
                         return next;
                       })
                     }
-                    aria-label="Customer type"
-                  >
-                    {typeOptions.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                    {!typeOptions.includes(form.customerType) && form.customerType ? (
-                      <option value={form.customerType}>{form.customerType}</option>
-                    ) : null}
-                  </select>
+                  />
                 </div>
 
                 <div className="mfzField mfz4">

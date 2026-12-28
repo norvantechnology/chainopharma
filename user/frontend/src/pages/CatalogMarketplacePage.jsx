@@ -12,10 +12,40 @@ import { emitToast } from "../services/toastBus.js";
 import { parseApiError } from "../utils/api.js";
 import { can } from "../utils/access.js";
 import { listAcceptedWholesalers, listWholesalerProducts, placeOrder } from "../services/orderService.js";
+import { APP_STORAGE_NS } from "../constants/brand.js";
+import { marketplaceDiscountPercent } from "../utils/orderDiscount.js";
 import "./CatalogMarketplacePage.css";
 
 function unitPriceOf(row) {
   return Number(row?.unit_price ?? row?.sales_rate ?? row?.catalog_price ?? 0);
+}
+
+function cartStorageKey(accountId) {
+  return `${APP_STORAGE_NS}_retailer_cart_v1_${String(accountId || "")}`;
+}
+
+function readStoredCart(accountId) {
+  if (!accountId) return { lines: [], wholesalerId: "" };
+  try {
+    const raw = window.localStorage.getItem(cartStorageKey(accountId));
+    const parsed = raw ? JSON.parse(raw) : null;
+    const lines = Array.isArray(parsed?.lines) ? parsed.lines.filter((ln) => ln && ln.row && Number(ln.qty) > 0) : [];
+    return { lines, wholesalerId: String(parsed?.wholesalerId || "") };
+  } catch {
+    return { lines: [], wholesalerId: "" };
+  }
+}
+
+function writeStoredCart(accountId, lines, wholesalerId) {
+  if (!accountId) return;
+  try {
+    window.localStorage.setItem(
+      cartStorageKey(accountId),
+      JSON.stringify({ lines: lines || [], wholesalerId: String(wholesalerId || "") })
+    );
+  } catch {
+    /* ignore quota / private mode */
+  }
 }
 
 export default function CatalogMarketplacePage() {
@@ -30,8 +60,10 @@ export default function CatalogMarketplacePage() {
   const [wholesalers, setWholesalers] = useState([]);
   const [wholesalerId, setWholesalerId] = useState("");
   const [openOrder, setOpenOrder] = useState(false);
+  const retailerAccountId = String(auth?.user?.account_id || auth?.user?.id || "");
   const [cartLines, setCartLines] = useState([]);
   const [cartWholesalerId, setCartWholesalerId] = useState("");
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [openRetailerDetail, setOpenRetailerDetail] = useState(false);
   const [selectedRetailerRow, setSelectedRetailerRow] = useState(null);
 
@@ -76,21 +108,15 @@ export default function CatalogMarketplacePage() {
     }
     const br = await listWholesalerProducts(nextWh, { search: search || undefined, limit: 200 });
     if (br.status >= 200 && br.status < 300 && br.json?.ok) {
-      const products = (br.json?.data?.items || []).map((p) => {
-        const batches = Array.isArray(p.batches) ? p.batches : [];
-        return {
-          ...p,
-          id: p.product_id || p.id,
-          product_id: p.product_id || p.id,
-          unit_price: unitPriceOf(p),
-          sales_rate: unitPriceOf(p),
-          batch_count: Number(p.batch_count ?? batches.length) || 0,
-          batches,
-          retailer_discount_percent: Number(
-            br.json?.data?.link?.discount_percent ?? p.retailer_discount_percent ?? 0
-          )
-        };
-      });
+      const products = (br.json?.data?.items || []).map((p) => ({
+        ...p,
+        id: p.product_id || p.id,
+        product_id: p.product_id || p.id,
+        unit_price: unitPriceOf(p),
+        sales_rate: unitPriceOf(p),
+        batch_count: Number(p.batch_count || 0) || 0,
+        retailer_discount_percent: 0
+      }));
       setRows(products);
     } else if (br.status !== 401) {
       emitToast({ type: "error", message: parseApiError(br) });
@@ -103,6 +129,19 @@ export default function CatalogMarketplacePage() {
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canView, isRetailer, wholesalerId, search]);
+
+  useEffect(() => {
+    const stored = readStoredCart(retailerAccountId);
+    setCartLines(stored.lines);
+    setCartWholesalerId(stored.wholesalerId);
+    if (stored.wholesalerId) setWholesalerId((prev) => prev || stored.wholesalerId);
+    setCartHydrated(true);
+  }, [retailerAccountId]);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    writeStoredCart(retailerAccountId, cartLines, cartWholesalerId);
+  }, [cartHydrated, retailerAccountId, cartLines, cartWholesalerId]);
 
   const qtyByProductId = useMemo(() => {
     const m = new Map();
@@ -165,7 +204,13 @@ export default function CatalogMarketplacePage() {
             drug_name: productRow.drug_name,
             packing: productRow.packing,
             sales_gst: productRow.sales_gst,
-            retailer_discount_percent: productRow.retailer_discount_percent,
+            is_discount_enabled: bl.batch?.is_discount_enabled ?? productRow.is_discount_enabled,
+            is_net: bl.batch?.is_net,
+            discount_sales: bl.batch?.discount_sales,
+            retail_discount_percent: bl.batch?.retail_discount_percent,
+            net_discount_percent: bl.batch?.net_discount_percent,
+            discount_percent: marketplaceDiscountPercent(bl.batch),
+            retailer_discount_percent: 0,
             min_order_qty: 1,
             max_order_qty: Math.floor(Number(bl.batch?.current_stock || 0)) || null,
             batch_id: batchId,

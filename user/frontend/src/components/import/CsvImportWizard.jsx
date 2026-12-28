@@ -2,6 +2,7 @@ import { AppButton } from "../ui/buttons.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, Download, FileSpreadsheet, Loader2, Upload } from "../ui/AppIcons.jsx";
 import CommonModal from "../CommonModal.jsx";
+import CommonSelectField from "../CommonSelectField.jsx";
 import { downloadCsvFile } from "../reports/reportExport.js";
 import { emitToast } from "../../services/toastBus.js";
 import { parseApiError } from "../../utils/api.js";
@@ -369,13 +370,12 @@ export default function CsvImportWizard({ open, onClose, entityType, title, onCo
                         <tr key={h}>
                           <td className="ciwColName">{h}</td>
                           <td>
-                            <select value={mappings[h] || "__skip__"} onChange={(e) => setMappings((m) => ({ ...m, [h]: e.target.value }))}>
-                              {fieldOptions.map((o) => (
-                                <option key={o.value} value={o.value}>
-                                  {o.label}
-                                </option>
-                              ))}
-                            </select>
+                            <CommonSelectField
+                              value={mappings[h] || "__skip__"}
+                              includePlaceholder={false}
+                              options={fieldOptions.map((o) => ({ value: o.value, label: o.label }))}
+                              onChange={(v) => setMappings((m) => ({ ...m, [h]: v }))}
+                            />
                           </td>
                           <td className="ciwSample">{String(sampleRows[0]?.[h] ?? "")}</td>
                         </tr>

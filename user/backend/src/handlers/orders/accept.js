@@ -45,9 +45,11 @@ async function handler(event) {
       if (!items.length) return { err: fail(400, "VALIDATION_ERROR", "Order has no items.") };
 
       const stockErrors = [];
+      let totalAcceptQty = 0;
       for (const it of items) {
         const ov = itemOverrides.find((x) => String(x.order_item_id || x.orderItemId) === String(it.id)) || null;
         const acceptQty = Math.max(0, Number(ov?.accepted_qty ?? ov?.acceptedQty ?? it.ordered_qty) || 0);
+        totalAcceptQty += acceptQty;
         if (!(acceptQty > 0)) continue;
         const stock = await q(
           `
@@ -66,6 +68,9 @@ async function handler(event) {
         if (available < acceptQty) stockErrors.push({ product_name: it.product_name, ordered: Number(it.ordered_qty || 0), accepting: acceptQty, available });
       }
       if (stockErrors.length) return { err: fail(409, "INSUFFICIENT_STOCK", "Cannot accept order due to low stock.", { items: stockErrors }) };
+      if (!(totalAcceptQty > 0)) {
+        return { err: fail(400, "VALIDATION_ERROR", "At least one item must have accepted quantity > 0.") };
+      }
 
       let wholesalerCustomerId = order.wholesaler_customer_id || null;
       if (!wholesalerCustomerId) {
@@ -141,7 +146,10 @@ async function handler(event) {
         const ov = itemOverrides.find((x) => String(x.order_item_id || x.orderItemId) === String(it.id)) || null;
         const acceptQty = Math.max(0, Number(ov?.accepted_qty ?? ov?.acceptedQty ?? it.ordered_qty) || 0);
         const freeQty = Math.max(0, Number(ov?.free_qty ?? ov?.freeQty ?? it.free_qty ?? 0) || 0);
-        if (!(acceptQty > 0)) continue;
+        if (!(acceptQty > 0)) {
+          await q(`UPDATE order_items SET accepted_qty = 0, free_qty = 0 WHERE id = $1`, [it.id]);
+          continue;
+        }
 
         // Prefer wholesaler override → retailer-requested batch → FEFO
         let batchId = clean(ov?.batch_id || ov?.batchId) || clean(it.batch_id) || "";
@@ -188,22 +196,15 @@ async function handler(event) {
         }
         if (!batchId) return { err: fail(409, "INSUFFICIENT_STOCK", `No suitable batch found for ${it.product_name}.`) };
 
-        const bdet = await q(`SELECT * FROM product_batches WHERE id = $1 AND account_id = $2 LIMIT 1`, [batchId, perms.accountId]);
-        const batch = bdet.rows?.[0];
-        const deduct = await q(
-          `
-          UPDATE product_batches
-          SET current_stock = current_stock - $3,
-              current_free_stock = GREATEST(0, current_free_stock - $4),
-              updated_at = now()
-          WHERE id = $1
-            AND account_id = $2
-            AND current_stock >= $3
-          RETURNING id
-          `,
-          [batchId, perms.accountId, acceptQty, freeQty]
+        const bdet = await q(
+          `SELECT * FROM product_batches WHERE id = $1 AND account_id = $2 LIMIT 1 FOR UPDATE`,
+          [batchId, perms.accountId]
         );
-        if (!deduct.rows?.[0]) return { err: fail(409, "INSUFFICIENT_STOCK", `Stock changed for ${it.product_name}. Please retry.`) };
+        const batch = bdet.rows?.[0];
+        if (!batch || n(batch.current_stock) < acceptQty) {
+          return { err: fail(409, "INSUFFICIENT_STOCK", `Stock changed for ${it.product_name}. Please retry.`) };
+        }
+        const saleFreeQty = Math.min(freeQty, Math.max(0, n(batch.current_free_stock)));
 
         const unitPrice = n(it.unit_price);
         const discountPercent = n(it.discount_percent);
@@ -236,7 +237,7 @@ async function handler(event) {
             batch.batch_no,
             batch.expiry_date,
             acceptQty,
-            freeQty,
+            saleFreeQty,
             it.mrp || batch.mrp || it.unit_price,
             unitPrice,
             discountPercent,
@@ -257,9 +258,9 @@ async function handler(event) {
           INSERT INTO inventory_txns (account_id, batch_id, txn_type, qty, free_qty, note, ref_type, ref_id, created_by_user_id)
           VALUES ($1,$2,'SALE',$3,$4,$5,'SALES_INVOICE',$6,$7)
           `,
-          [perms.accountId, batchId, -acceptQty, -freeQty, `Order ${order.order_number}`, salesInvoice.id, actorId]
+          [perms.accountId, batchId, -acceptQty, -saleFreeQty, `Order ${order.order_number}`, salesInvoice.id, actorId]
         );
-        await q(`UPDATE order_items SET batch_id = $2, batch_no = $3, accepted_qty = $4, free_qty = $5 WHERE id = $1`, [it.id, batchId, batch.batch_no, acceptQty, freeQty]);
+        await q(`UPDATE order_items SET batch_id = $2, batch_no = $3, accepted_qty = $4, free_qty = $5 WHERE id = $1`, [it.id, batchId, batch.batch_no, acceptQty, saleFreeQty]);
       }
 
       await q(

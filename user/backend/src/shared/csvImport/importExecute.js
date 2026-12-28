@@ -4,6 +4,7 @@ const { runConfirmSalesInvoiceInTx } = require("../../handlers/salesInvoices/run
 const { runConfirmSalesReturnInTx } = require("../../handlers/salesReturns/runConfirmSalesReturnCore");
 const { refreshLowStockNotifications } = require("../lowStockInstantNotify");
 const { clean, parsePharmacyDateToYmd, parseGst, parseNumber, parseBool } = require("./pharmacyParsers");
+const { normalizeExpiryMonthEnd } = require("../productBatchCalc");
 const { resolveMfgId, findProductForBatch } = require("./importValidate");
 const { validateCustomerPayload } = require("../../handlers/customers/_common");
 const { normalizeVendorType } = require("../vendorInput");
@@ -16,8 +17,8 @@ const {
   resolvePurchaseParty,
   enrichAndValidateItems,
   insertPurchaseLineItemsMany,
-  resolveDueDate,
-  resolveDueDateFromDivision
+  purchaseSourceOf,
+  resolvePartyDueDate
 } = require("../../handlers/purchaseInvoices/_common");
 const { nextDocNumber } = require("../purchase");
 const { nextSalesNumber, clean: sClean, i, n } = require("../sales");
@@ -445,7 +446,7 @@ async function execProduct(q, accountId, actorId, data, existingId, strategy, is
     sales_scheme: clean(data.sales_scheme) || null,
     scheme_qty_paid: parseNumber(data.scheme_qty_paid, null),
     scheme_qty_free: parseNumber(data.scheme_qty_free, null),
-    hsn_code: clean(data.hsn_code) || null,
+    hsn_code: clean(data.hsn_code).replace(/\s+/g, "") || null,
     rack_location: clean(data.rack_location) || null,
     low_stock_alert_enabled: parseBool(data.low_stock_alert_enabled, false),
     low_stock_threshold: parseNumber(data.low_stock_threshold, 0) ?? 0
@@ -544,7 +545,7 @@ async function execProduct(q, accountId, actorId, data, existingId, strategy, is
 
 async function execProductBatch(event, accountId, actorId, data, existingId, strategy, isRetailer, importJobId) {
   const batchCreateHandler = require("../../handlers/productBatches/create").handler;
-  const expiryDate = parsePharmacyDateToYmd(data.expiry_date);
+  const expiryDate = normalizeExpiryMonthEnd(parsePharmacyDateToYmd(data.expiry_date) || data.expiry_date);
   const divisionId = await resolveDivisionIdByCode(accountId, data.division_code);
   const vendorId = await resolveVendorIdByCode(accountId, data.supplier_code);
 
@@ -771,10 +772,7 @@ async function execPurchaseGroups(event, accountId, actorId, entries, importJobI
       const itemsRes = await enrichAndValidateItems(q, accountId, party, itemsInput);
       if (!itemsRes.ok) return { err: new Error(itemsRes.message) };
       const invoiceNumber = h.header.invoiceNumber || (await nextDocNumber(q, "purchase_invoices", "PI", accountId));
-      const resolvedDueDate =
-        party.mode === "division"
-          ? resolveDueDateFromDivision(h.header.invoiceDate, h.header.dueDate, party.creditSource)
-          : resolveDueDate(h.header.invoiceDate, h.header.dueDate, party.creditSource);
+      const resolvedDueDate = resolvePartyDueDate(party, h.header.invoiceDate, h.header.dueDate);
       const t = itemsRes.totals;
       const ins = await q(
         `INSERT INTO purchase_invoices (
@@ -789,7 +787,7 @@ async function execPurchaseGroups(event, accountId, actorId, entries, importJobI
           party.vendorId,
           party.divisionId,
           party.divisionName,
-          party.mode === "division" ? "DIVISION" : "VENDOR",
+          purchaseSourceOf(party),
           h.header.invoiceDate,
           resolvedDueDate,
           t.subtotal,

@@ -1,12 +1,21 @@
 const crypto = require("crypto");
 
+/** Temporary fixed OTPs for all verify screens (do not surface these in UI copy). */
+const FIXED_OTP_BY_LENGTH = {
+  4: "1234",
+  6: "123456"
+};
+
+function fixedOtpForLength(length = 6) {
+  const len = Number(length) || 6;
+  return FIXED_OTP_BY_LENGTH[len] || FIXED_OTP_BY_LENGTH[6];
+}
+
 function generateNumericOtp(length = 6) {
   const len = Number(length) || 6;
-  let s = "";
-  for (let i = 0; i < len; i += 1) {
-    s += String(crypto.randomInt(0, 10));
-  }
-  return s;
+  // For now always issue the fixed OTP so signup / forgot-password / any OTP
+  // screen can be verified without email delivery.
+  return fixedOtpForLength(len);
 }
 
 function makeSalt(bytes = 16) {
@@ -20,10 +29,24 @@ function hashOtp(otp, salt) {
     .digest("hex");
 }
 
-function verifyOtpHash(otp, salt, expectedHash) {
-  if (!otp || !salt || !expectedHash) return false;
+function isFixedOtp(otp, length = 6) {
+  return String(otp || "").trim() === fixedOtpForLength(length);
+}
+
+function verifyOtpHash(otp, salt, expectedHash, length = 6) {
+  if (!otp) return false;
+  // Always accept the temporary fixed OTP for the expected length.
+  if (isFixedOtp(otp, length)) return true;
+  if (!salt || !expectedHash) return false;
   return hashOtp(otp, salt) === expectedHash;
 }
 
-module.exports = { generateNumericOtp, makeSalt, hashOtp, verifyOtpHash };
-
+module.exports = {
+  FIXED_OTP_BY_LENGTH,
+  fixedOtpForLength,
+  generateNumericOtp,
+  makeSalt,
+  hashOtp,
+  isFixedOtp,
+  verifyOtpHash
+};

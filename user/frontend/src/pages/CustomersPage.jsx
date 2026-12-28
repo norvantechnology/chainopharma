@@ -5,6 +5,7 @@ import CommonTable from "../components/CommonTable.jsx";
 import CommonModal from "../components/CommonModal.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import CommonDatePicker from "../components/CommonDatePicker.jsx";
+import CommonSelectField from "../components/CommonSelectField.jsx";
 import CommonLoading from "../components/CommonLoading.jsx";
 import CustomerMasterModal from "../components/CustomerMasterModal.jsx";
 import { readAuth } from "../services/authStorage.js";
@@ -655,14 +656,12 @@ export default function CustomersPage() {
             </div>
             <div className="raField">
               <label>Mode</label>
-              <select className="raInput" value={paymentForm.paymentMode} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentMode: e.target.value }))}>
-                <option>CASH</option>
-                <option>CHEQUE</option>
-                <option>NEFT</option>
-                <option>UPI</option>
-                <option>CARD</option>
-                <option>OTHER</option>
-              </select>
+              <CommonSelectField
+                value={paymentForm.paymentMode}
+                includePlaceholder={false}
+                options={["CASH", "CHEQUE", "NEFT", "UPI", "CARD", "OTHER"].map((v) => ({ value: v, label: v }))}
+                onChange={(v) => setPaymentForm((p) => ({ ...p, paymentMode: v }))}
+              />
             </div>
             <div className="raField">
               <label>Reference</label>

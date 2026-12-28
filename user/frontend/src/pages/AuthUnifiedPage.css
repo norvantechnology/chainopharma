@@ -594,9 +594,19 @@
   align-items: stretch;
 }
 
-.authPage .phoneRow select, .authPage .phoneRow input{
+.authPage .phoneRow select, .authPage .phoneRow input, .authPage .phoneRow .csf{
   min-width: 0;
   width: 100%;
+}
+
+.authPage .phoneRow .csf {
+  min-height: 42px;
+}
+
+.authPage .phoneRow .csfSelect {
+  height: 42px;
+  font-size: 13.5px;
+  padding: 0 28px 0 8px;
 }
 
 .authPage .phoneRow select{

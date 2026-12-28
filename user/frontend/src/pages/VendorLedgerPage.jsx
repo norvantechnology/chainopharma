@@ -4,6 +4,7 @@ import { can } from "../utils/access.js";
 import { parseApiError } from "../utils/api.js";
 import { emitToast } from "../services/toastBus.js";
 import { listVendors } from "../services/vendorService.js";
+import CommonSelectField from "../components/CommonSelectField.jsx";
 import { getVendorLedger } from "../services/purchaseService.js";
 import { fmtDateIndian } from "../utils/format.js";
 import { ReportShell, ReportDenied, ReportPageIntro, ReportCard, ReportToolbar, ReportToolbarFilters, ReportTableScroll } from "../components/reports/index.js";
@@ -34,19 +35,22 @@ export function VendorLedgerReportContent({ embedded = false } = {}) {
   useEffect(() => { if (canView && vendorId) refresh(vendorId); }, [canView, vendorId]);
 
   const entries = useMemo(() => doc?.entries || [], [doc]);
-  if (!canView) return <ReportDenied title="Supplier Ledger" message="You don’t have permission to view this report." />;
+  if (!canView) return <ReportDenied title="Party Ledger" message="You don’t have permission to view this report." />;
 
   const body = (
     <div className={embedded ? "" : "pageWrap"}>
-      {embedded ? null : <ReportPageIntro title="Supplier Ledger" subtitle="Purchase, payment and return entries with running balance." />}
+      {embedded ? null : <ReportPageIntro title="Party Ledger" subtitle="Purchase, payment and return entries with running balance." />}
       <ReportCard busy={busy}>
         <ReportToolbar>
           <ReportToolbarFilters>
-            <label className="rptToolbarHint" htmlFor="vendor-ledger-select">Supplier</label>
-            <select id="vendor-ledger-select" className="rptSearchInput" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-              <option value="">Select supplier</option>
-              {(vendors || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <label className="rptToolbarHint" htmlFor="vendor-ledger-select">Party</label>
+            <CommonSelectField
+              value={vendorId}
+              placeholder="Select supplier"
+              ariaLabel="Party"
+              options={(vendors || []).map((c) => ({ value: c.id, label: c.name }))}
+              onChange={(v) => setVendorId(v)}
+            />
           </ReportToolbarFilters>
         </ReportToolbar>
         <div style={{ padding: 12 }}>

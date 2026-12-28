@@ -37,6 +37,37 @@ function isValidYmd(ymd) {
   return Boolean(d) && !Number.isNaN(d.getTime());
 }
 
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function monthEndYmd(year, month) {
+  const y = Number(year);
+  const m = Number(month);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12 || y < 1900 || y > 2200) return "";
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${y}-${pad2(m)}-${pad2(last)}`;
+}
+
+/** Batch expiry is month/year. Store the last day of that month. */
+function normalizeExpiryMonthEnd(value) {
+  const s = clean(value);
+  if (!s) return "";
+  let m = s.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/);
+  if (m) return monthEndYmd(m[1], m[2]) || s;
+  m = s.match(/^(\d{1,2})[\/.\-](\d{2}|\d{4})$/);
+  if (m) {
+    const year = m[2].length <= 2 ? 2000 + Number(m[2]) : Number(m[2]);
+    return monthEndYmd(year, m[1]) || s;
+  }
+  m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/);
+  if (m) {
+    const year = m[3].length <= 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    return monthEndYmd(year, m[2]) || s;
+  }
+  return s;
+}
+
 function isFutureYmd(ymd) {
   const d = ymdToDate(ymd);
   if (!d) return false;
@@ -191,6 +222,7 @@ module.exports = {
   isFutureYmd,
   isValidYmd,
   computeExpiryStatus,
-  normalizeLooseUnitNameForDb
+  normalizeLooseUnitNameForDb,
+  normalizeExpiryMonthEnd
 };
 

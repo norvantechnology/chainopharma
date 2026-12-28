@@ -39,7 +39,7 @@ import { parseApiError, parseApiErrorToast } from "../utils/api.js";
 import { toDivisionOption } from "../utils/divisionLabel.js";
 import { formatProductLabel, toProductOption } from "../utils/productLabel.js";
 import { sortBatchesByExpiryAsc } from "../utils/batchSort.js";
-import { batchExpiryDaysInlineSuffix, formatBatchExpiryDaysCompact, formatBatchExpiryRelativePhrase } from "../utils/batchExpiryDisplay.js";
+import { batchExpiryDaysInlineSuffix, formatBatchExpiryDaysCompact, formatBatchExpiryMonthYear, formatBatchExpiryRelativePhrase } from "../utils/batchExpiryDisplay.js";
 import { emitToast } from "../services/toastBus.js";
 import { NAV_LABELS } from "../constants/navLabels.js";
 import { salesInvoiceDefaultsStorageKey } from "../constants/brand.js";
@@ -119,7 +119,7 @@ function expiryLabelClasses(ymd) {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const days = Math.floor((exp.getTime() - today.getTime()) / (864e5));
-  const short = `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${String(y).slice(2)}`;
+  const short = `${String(m).padStart(2, "0")}/${y}`;
   const compact = formatBatchExpiryDaysCompact(s);
   const text = compact ? `${short} · ${compact}` : short;
   if (days < 0) return { text, className: "sbmExp sbmExp_bad" };
@@ -170,8 +170,9 @@ function batchFreeQtyFromRow(b) {
 /** Label for batch `<select>` and `batchSearch` (no billable/paid or free stock counts). */
 function batchDropdownLabel(b) {
   if (!b) return "";
-  const ex = String(b.expiry_date || "").slice(0, 10);
-  return `${b.batch_no || ""} | Exp ${ex}${batchExpiryDaysInlineSuffix(ex)}${b.is_hold ? " [ON HOLD]" : ""}`;
+  const ymd = String(b.expiry_date || "").slice(0, 10);
+  const ex = formatBatchExpiryMonthYear(ymd) || ymd;
+  return `${b.batch_no || ""} | Exp ${ex}${batchExpiryDaysInlineSuffix(ymd)}${b.is_hold ? " [ON HOLD]" : ""}`;
 }
 
 function computeLineTotal(it) {
@@ -386,6 +387,7 @@ function buildSalesLineUpdateFromBatch(x, b, rateType) {
     looseQty: 0,
     salesRate: resolvedRate,
     gstPercent: Number(b?.sales_gst || 0),
+    hsnCode: b?.hsn_code || x?.hsnCode || "",
     availableStock: batchBillableQtyFromRow(b),
     availableFreeStock: batchFreeQtyFromRow(b),
     isHold: Boolean(b?.is_hold),
@@ -503,7 +505,7 @@ async function assessSalesDraftBeforeConfirm(invoiceId) {
     const exp = String(b?.expiry_date || x.expiry_date || "").slice(0, 10);
     if (!exp) continue;
     const t = new Date(`${exp}T00:00:00`).getTime();
-    if (Number.isFinite(t) && t < today) expired.push(`${x.product_name || "Product"} (${x.batch_no || "Batch"}) exp ${exp}`);
+    if (Number.isFinite(t) && t < today) expired.push(`${x.product_name || "Product"} (${x.batch_no || "Batch"}) exp ${formatBatchExpiryMonthYear(exp) || exp}`);
   }
   if (expired.length) {
     const proceed = globalThis.confirm(
@@ -540,6 +542,7 @@ function emptyItem() {
     mrp: 0,
     discountPercent: 0,
     gstPercent: 0,
+    hsnCode: "",
     productName: "",
     productSearch: "",
     productCode: "",
@@ -755,7 +758,8 @@ export default function SalesBillingPage() {
       productName: p?.name || line?.productName || "",
       drugName: p?.drug_name || line?.drugName || "",
       divisionId: "",
-      mfgCompanyId: p?.mfg_company_id || ""
+      mfgCompanyId: p?.mfg_company_id || "",
+      hsnCode: p?.hsn_code || line?.hsnCode || ""
     });
     await refreshBatchModalMasters();
     setBatchModalOpen(true);
@@ -1044,12 +1048,13 @@ export default function SalesBillingPage() {
               mrp: x.mrp,
               discountPercent: x.discount_percent,
               gstPercent: x.gst_percent,
+              hsnCode: x.hsn_code || batch?.hsn_code || (products || []).find((p) => String(p.id) === String(x.product_id))?.hsn_code || "",
               productName: x.product_name || "",
               productSearch: formatProductLabel({ name: x.product_name || "", code: x.product_code || "", mfg_company_name: x.mfg_company_name || "" }),
               productCode: x.product_code || "",
               batchNo: x.batch_no || "",
               expiryDate: String(batch?.expiry_date || x.expiry_date || "").slice(0, 10),
-              batchSearch: `${x.batch_no || ""} | Exp ${String((batch?.expiry_date || x.expiry_date || "")).slice(0, 10)}${batchExpiryDaysInlineSuffix(batch?.expiry_date || x.expiry_date)}`,
+              batchSearch: `${x.batch_no || ""} | Exp ${formatBatchExpiryMonthYear(batch?.expiry_date || x.expiry_date) || String((batch?.expiry_date || x.expiry_date || "")).slice(0, 10)}${batchExpiryDaysInlineSuffix(batch?.expiry_date || x.expiry_date)}`,
               purchaseRate: Number(batch?.purchase_rate || 0),
               batchSalesRate: Number(batch?.sales_rate || 0),
               retailRate: Number(batch?.retail_rate || 0),
@@ -1228,7 +1233,9 @@ export default function SalesBillingPage() {
       if (e.key === "Enter" && !e.altKey && !e.ctrlKey && !e.metaKey) {
         const tag = document.activeElement?.tagName;
         if (tag === "TEXTAREA") return;
-        if ((tag === "INPUT" || tag === "SELECT") && e.shiftKey) {
+        if (e.target?.closest?.(".csfMenu")) return;
+        const enterField = tag === "INPUT" || tag === "SELECT" || Boolean(document.activeElement?.matches?.("[data-csf-trigger]"));
+        if (enterField && e.shiftKey) {
           e.preventDefault();
           e.stopPropagation();
           focusAdjacentModalField(modalBodyRef.current, document.activeElement, -1, {
@@ -1236,7 +1243,7 @@ export default function SalesBillingPage() {
           });
           return;
         }
-        if ((tag === "INPUT" || tag === "SELECT") && !e.shiftKey) {
+        if (enterField && !e.shiftKey) {
           e.preventDefault();
           e.stopPropagation();
           focusAdjacentModalField(modalBodyRef.current, document.activeElement, 1, {
@@ -1252,7 +1259,7 @@ export default function SalesBillingPage() {
       // ↓ opens native select list (no Alt). ⌥/Alt+↓ still works the same.
       if (!e.ctrlKey && !e.shiftKey && e.key === "ArrowDown") {
         const el = document.activeElement;
-        if (el?.tagName === "SELECT" && Number(el.size) <= 1) {
+        if ((el?.tagName === "SELECT" && Number(el.size) <= 1) || el?.matches?.("[data-csf-trigger]")) {
           e.preventDefault();
           openFocusedDropdown(el);
           return;
@@ -2009,7 +2016,7 @@ export default function SalesBillingPage() {
                                 divisionId: clean(prev.divisionId) ? prev.divisionId : (p.division_id ? String(p.division_id) : ""),
                                 items: prev.items.map((x, i) =>
                                   i === idx
-                                    ? { ...emptyItem(), lineKey: lineKey || prev.items[idx]?.lineKey || newLineKey(), productId: p.id, productName: p?.name || "", productCode: p?.code || "", productSearch: formatProductLabel(p), availableBatches: [] }
+                                    ? { ...emptyItem(), lineKey: lineKey || prev.items[idx]?.lineKey || newLineKey(), productId: p.id, productName: p?.name || "", productCode: p?.code || "", hsnCode: p?.hsn_code || "", productSearch: formatProductLabel(p), availableBatches: [] }
                                     : x
                                 )
                               }));
@@ -2025,6 +2032,7 @@ export default function SalesBillingPage() {
                               }));
                             }}
                           />
+                          {it.hsnCode ? <div className="sbmHsnHint">HSN {it.hsnCode}</div> : null}
                         </td>
 
                         {/* Batch */}
@@ -2063,7 +2071,7 @@ export default function SalesBillingPage() {
                         <td>
                           <div
                             className="sbmExpiryCell"
-                            title={it.expiryDate ? `${it.expiryDate} · ${formatBatchExpiryRelativePhrase(it.expiryDate)}` : "Select a batch"}
+                            title={it.expiryDate ? `${formatBatchExpiryMonthYear(it.expiryDate) || it.expiryDate} · ${formatBatchExpiryRelativePhrase(it.expiryDate)}` : "Select a batch"}
                           >
                             <span className={exp.className}>{exp.text}</span>
                           </div>
@@ -2348,7 +2356,7 @@ export default function SalesBillingPage() {
           ) : null}
           <div className="raField"><label>Date <span className="reqMark" aria-hidden="true">*</span></label><CommonDatePicker value={paymentForm.paymentDate} onChange={(v) => setPaymentForm((p) => ({ ...p, paymentDate: v }))} ariaLabel="Payment date" /></div>
           <div className="raField"><label>Cash received now <span className="reqMark" aria-hidden="true">*</span></label><input className="raInput" type="number" min="0" value={paymentForm.amount} disabled={Boolean(paymentForm.salesInvoiceId) && Boolean(paymentForm.useAdvanceFirst)} onChange={(e) => setPaymentForm((p) => ({ ...p, amount: e.target.value }))} /></div>
-          <div className="raField"><label>Mode</label><select className="raInput" value={paymentForm.paymentMode} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentMode: e.target.value }))}><option>CASH</option><option>CHEQUE</option><option>NEFT</option><option>UPI</option><option>CARD</option><option>OTHER</option></select></div>
+          <div className="raField"><label>Mode</label><CommonSelectField value={paymentForm.paymentMode} includePlaceholder={false} options={["CASH", "CHEQUE", "NEFT", "UPI", "CARD", "OTHER"].map((v) => ({ value: v, label: v }))} onChange={(v) => setPaymentForm((p) => ({ ...p, paymentMode: v }))} /></div>
           <div className="raField"><label>Reference</label><input className="raInput" value={paymentForm.referenceNumber} onChange={(e) => setPaymentForm((p) => ({ ...p, referenceNumber: e.target.value }))} /></div>
           {paymentForm.salesInvoiceId ? (
             <label className="sfmCheck">
@@ -2415,6 +2423,7 @@ export default function SalesBillingPage() {
                   mrp: Number(b?.mrp || 0),
                   salesRate: Number(b?.sales_rate || 0),
                   gstPercent: Number(b?.sales_gst || 0),
+                  hsnCode: b?.hsn_code || x.hsnCode || "",
                   availableStock: batchBillableQtyFromRow(b),
                   availableFreeStock: batchFreeQtyFromRow(b),
                   isHold: Boolean(b?.is_hold),
@@ -2497,18 +2506,12 @@ export default function SalesBillingPage() {
           </div>
           <div className="raField">
             <label>Payment Mode <span className="reqMark" aria-hidden="true">*</span></label>
-            <select
-              className="raInput"
+            <CommonSelectField
               value={bulkPaymentConfirm.paymentMode || "CASH"}
-              onChange={(e) => setBulkPaymentConfirm((p) => ({ ...p, paymentMode: e.target.value }))}
-            >
-              <option value="CASH">CASH</option>
-              <option value="CHEQUE">CHEQUE</option>
-              <option value="NEFT">NEFT</option>
-              <option value="UPI">UPI</option>
-              <option value="CARD">CARD</option>
-              <option value="OTHER">OTHER</option>
-            </select>
+              includePlaceholder={false}
+              options={["CASH", "CHEQUE", "NEFT", "UPI", "CARD", "OTHER"].map((v) => ({ value: v, label: v }))}
+              onChange={(v) => setBulkPaymentConfirm((p) => ({ ...p, paymentMode: v }))}
+            />
           </div>
         </div>
       </CommonModal>

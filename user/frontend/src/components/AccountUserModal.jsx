@@ -2,6 +2,7 @@ import { InlineButtonProgress } from "./ui/buttons.jsx";
 import { useEffect, useMemo, useState } from "react";
 import CommonModal from "./CommonModal.jsx";
 import PhoneInput from "./PhoneInput.jsx";
+import CommonSelectField from "./CommonSelectField.jsx";
 import "./StructuredForm.css";
 import { IconUser } from "./ui/AppIcons.jsx";
 function clean(v) {
@@ -158,23 +159,15 @@ export default function AccountUserModal({
           <div className="sfmGrid">
             <div className="raField sfmFull">
               <label>Role <span className="reqMark" aria-hidden="true">*</span></label>
-              <select
-                className="raInput"
+              <CommonSelectField
                 value={form.customRoleId}
-                onChange={(e) => {
+                placeholder="Select a role"
+                options={(roles || []).map((r) => ({ value: r.id, label: r.name }))}
+                onChange={(v) => {
                   setTouched((t) => ({ ...t, role: true }));
-                  setForm((p) => ({ ...p, customRoleId: e.target.value }));
+                  setForm((p) => ({ ...p, customRoleId: v }));
                 }}
-              >
-                <option value="" disabled>
-                  Select a role
-                </option>
-                {(roles || []).map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           </div>
         </div>

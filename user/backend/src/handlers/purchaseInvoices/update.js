@@ -3,7 +3,7 @@ const { parseJsonBody } = require("../../shared/request");
 const { requirePermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
 const { withTransaction } = require("../../shared/db");
-const { validateInvoiceHeader, enrichAndValidateItems, mapInvoiceRow, resolveDueDate, resolveDueDateFromDivision, resolvePurchaseParty, insertPurchaseLineItemsMany } = require("./_common");
+const { validateInvoiceHeader, enrichAndValidateItems, mapInvoiceRow, resolvePurchaseParty, purchaseSourceOf, resolvePartyDueDate, insertPurchaseLineItemsMany } = require("./_common");
 const { computeDerived } = require("../../shared/productBatchCalc");
 const { refreshInvoicePaymentSummary } = require("../../shared/purchase");
 
@@ -79,10 +79,7 @@ async function handler(event) {
 
       const party = await resolvePurchaseParty(q, ctx.accountId, h.header);
       if (!party.ok) return { err: fail(400, "VALIDATION_ERROR", party.message) };
-      const resolvedDueDate =
-        party.mode === "division"
-          ? resolveDueDateFromDivision(h.header.invoiceDate, h.header.dueDate, party.creditSource)
-          : resolveDueDate(h.header.invoiceDate, h.header.dueDate, party.creditSource);
+      const resolvedDueDate = resolvePartyDueDate(party, h.header.invoiceDate, h.header.dueDate);
       const itemsRes = await enrichAndValidateItems(q, ctx.accountId, party, body.items);
       if (!itemsRes.ok) return { err: fail(400, "VALIDATION_ERROR", itemsRes.message, { details: itemsRes.details }) };
 
@@ -236,7 +233,7 @@ async function handler(event) {
           party.vendorId,
           party.divisionId,
           party.divisionName,
-          party.mode === "division" ? "DIVISION" : "VENDOR",
+          purchaseSourceOf(party),
           h.header.invoiceDate,
           resolvedDueDate,
           itemsRes.totals.subtotal,

@@ -56,7 +56,15 @@ export default function QtyStepper({
         value={draft}
         disabled={disabled}
         aria-label="Quantity"
-        onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ""))}
+        onChange={(e) => {
+          const raw = e.target.value.replace(/[^\d]/g, "");
+          setDraft(raw);
+          if (raw === "") {
+            onChange?.(safeMin);
+            return;
+          }
+          onChange?.(clamp(raw));
+        }}
         onBlur={() => commit(draft === "" ? safeMin : draft)}
       />
       <button type="button" className="qstBtn" onClick={() => commit(cur + safeStep)} disabled={incDisabled} aria-label="Increase quantity">

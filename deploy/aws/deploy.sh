@@ -68,6 +68,11 @@ echo "==> Ensuring remote runtime (nginx/node/pm2)…"
 scp_cmd "$ROOT/deploy/aws/nginx.chainopharma.conf" "$ROOT/deploy/aws/remote-setup.sh" "$DEPLOY_HOST:/tmp/"
 ssh_cmd "sudo bash /tmp/remote-setup.sh"
 
+# Shared print templates are required by the user backend PDF renderer.
+echo "==> Syncing shared print templates…"
+ssh_cmd "sudo mkdir -p /opt/shared/print && sudo chown -R \$(whoami):\$(whoami) /opt/shared"
+rsync_cmd "$ROOT/shared/" "$DEPLOY_HOST:/opt/shared/"
+
 # ---------- User backend ----------
 echo "==> Syncing user backend…"
 ssh_cmd "mkdir -p '$APP_DIR/backend'"

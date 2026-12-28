@@ -5,7 +5,7 @@ import { isCmPanelTopStackLayer, scrollModalFieldIntoView } from "../utils/modal
 import "./CommonModal.css";
 
 const FOCUSABLE_SELECTOR =
-  'input:not([type="hidden"]):not([disabled]):not([readonly]), textarea:not([disabled]):not([readonly]), select:not([disabled]), [contenteditable=""]:not([aria-disabled="true"]), [contenteditable="true"]:not([aria-disabled="true"])';
+  'input:not([type="hidden"]):not([disabled]):not([readonly]), textarea:not([disabled]):not([readonly]), select:not([disabled]), [data-csf-trigger]:not([disabled]), [contenteditable=""]:not([aria-disabled="true"]), [contenteditable="true"]:not([aria-disabled="true"])';
 
 function isVisible(el) {
   if (!el) return false;
@@ -179,12 +179,15 @@ export default function CommonModal({
         if (!el) return false;
         const tag = String(el.tagName || "").toLowerCase();
         if (tag === "textarea" || tag === "select") return true;
+        if (el.closest?.(".csfMenu")) return true;
+        if (el.matches?.("[data-csf-trigger]")) return true;
         if (el.isContentEditable) return true;
         return false;
       }
 
       if (e.key === "Escape") {
         if (!isCmPanelTopStackLayer(panel)) return;
+        if (document.querySelector(".csfMenu")) return;
         e.preventDefault();
         e.stopPropagation();
         const cancelBtn = findCancelButton(panel);

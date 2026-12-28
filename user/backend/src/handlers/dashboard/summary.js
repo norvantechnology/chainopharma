@@ -316,6 +316,7 @@ async function handler(event) {
             WHERE purchase_invoices.account_id = $1 AND purchase_invoices.deleted_at IS NULL
               AND status = 'CONFIRMED'::purchase_invoice_status
               AND balance_due > 0
+              AND purchase_invoices.vendor_id IS NOT NULL
             GROUP BY purchase_invoices.vendor_id
             ORDER BY outstanding DESC
             LIMIT 8
@@ -334,7 +335,7 @@ async function handler(event) {
               pi.id,
               pi.invoice_number,
               pi.invoice_date,
-              COALESCE(v.name, '') AS vendor_name,
+              COALESCE(v.name, pi.division_name, '') AS vendor_name,
               (SELECT COUNT(*)::int FROM purchase_invoice_items pii WHERE pii.purchase_invoice_id = pi.id) AS item_count,
               pi.total_amount,
               pi.amount_paid,

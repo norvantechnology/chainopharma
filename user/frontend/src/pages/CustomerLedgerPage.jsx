@@ -18,6 +18,7 @@ import {
   ReportTableScroll
 } from "../components/reports/index.js";
 import { IconEmail } from "../components/TableActionKit.jsx";
+import CommonSelectField from "../components/CommonSelectField.jsx";
 
 export function CustomerLedgerReportContent({ embedded = false } = {}) {
   const { id: routeId } = useParams();
@@ -178,12 +179,13 @@ export function CustomerLedgerReportContent({ embedded = false } = {}) {
         <ReportToolbar>
           <ReportToolbarFilters>
             <label className="rptToolbarHint" htmlFor="customer-ledger-select">Customer</label>
-            <select id="customer-ledger-select" className="rptSearchInput" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
-              <option value="">Select customer</option>
-              {(customers || []).map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+            <CommonSelectField
+              value={customerId}
+              placeholder="Select customer"
+              ariaLabel="Customer"
+              options={(customers || []).map((c) => ({ value: c.id, label: c.name }))}
+              onChange={(v) => setCustomerId(v)}
+            />
           </ReportToolbarFilters>
           <ReportToolbarPrim>
             <button

@@ -154,6 +154,23 @@
   border-radius: 12px;
 }
 
+.tcSelectWrap_search {
+  overflow: visible;
+  width: 100%;
+}
+
+.tcSelectWrap_search .csf {
+  width: 100%;
+  min-height: 32px;
+  border-radius: 12px;
+}
+
+.tcSelectWrap_search .csfSelect {
+  height: 32px;
+  padding: 0 32px 0 30px;
+  font-size: 13px;
+}
+
 .tcIco {
   display: block;
   stroke: currentColor;

@@ -25,7 +25,7 @@ async function handler(event) {
   if (qText) {
     ps.push(`%${qText}%`);
     wh.push(
-      `(pr.return_number ILIKE $${ps.length} OR pi.invoice_number ILIKE $${ps.length} OR COALESCE(NULLIF(pr.division_name,''), v.name, '') ILIKE $${ps.length})`
+      `(pr.return_number ILIKE $${ps.length} OR pi.invoice_number ILIKE $${ps.length} OR COALESCE(v.name, NULLIF(pr.division_name,''), '') ILIKE $${ps.length})`
     );
   }
   if (status) {
@@ -55,7 +55,7 @@ async function handler(event) {
     const rs = await query(
       `SELECT pr.*,
               pi.invoice_number,
-              COALESCE(NULLIF(pr.division_name,''), v.name, '') AS party_name
+              COALESCE(v.name, NULLIF(pr.division_name,''), '') AS party_name
          FROM purchase_returns pr
          LEFT JOIN purchase_invoices pi ON pi.id = pr.purchase_invoice_id AND pi.account_id = pr.account_id
          LEFT JOIN vendors v ON v.id = pr.vendor_id AND v.account_id = pr.account_id

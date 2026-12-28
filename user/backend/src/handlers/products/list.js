@@ -78,7 +78,7 @@ async function listOwnProducts(event, ctx) {
   if (search) {
     ps.push(`%${search}%`);
     wh.push(
-      `(p.code ILIKE $${ps.length} OR p.name ILIKE $${ps.length} OR COALESCE(p.drug_name,'') ILIKE $${ps.length})`
+      `(p.code ILIKE $${ps.length} OR p.name ILIKE $${ps.length} OR COALESCE(p.drug_name,'') ILIKE $${ps.length} OR COALESCE(p.hsn_code,'') ILIKE $${ps.length})`
     );
   }
   if (mfgCompanyId) {
@@ -224,7 +224,7 @@ async function listWholesalerMarketplaceProducts(event, ctx) {
   if (search) {
     ps.push(`%${search}%`);
     wh.push(
-      `(p.name ILIKE $${ps.length} OR p.code ILIKE $${ps.length} OR COALESCE(p.drug_name, '') ILIKE $${ps.length})`
+      `(p.name ILIKE $${ps.length} OR p.code ILIKE $${ps.length} OR COALESCE(p.drug_name, '') ILIKE $${ps.length} OR COALESCE(p.hsn_code, '') ILIKE $${ps.length})`
     );
   }
   const whereSql = wh.join(" AND ");
@@ -277,12 +277,13 @@ async function listWholesalerMarketplaceProducts(event, ctx) {
       au.gst_number AS wholesaler_gst_number,
       au.city AS wholesaler_city,
       au.state AS wholesaler_state,
-      COALESCE(l.discount_percent, 0) AS retailer_discount_percent,
+      0::numeric AS retailer_discount_percent,
       p.code AS product_code,
       p.code,
       p.name AS product_name,
       p.name,
       p.drug_name,
+      p.hsn_code,
       p.packing,
       COALESCE(rate.sales_rate, rate.mrp, 0)::numeric(14,4) AS sales_rate,
       COALESCE(rate.sales_rate, rate.mrp, 0)::numeric(14,4) AS unit_price,
