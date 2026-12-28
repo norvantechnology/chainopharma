@@ -9,13 +9,20 @@ import "./DocumentUploadField.css";
 import CommonModal from "./CommonModal.jsx";
 import { IconDocMark, IconDownloadMark, IconEyeMark, IconUploadMark } from "./ui/AppIcons.jsx";
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"]);
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "application/pdf"]);
+
+function isPdfUrlOrType(url, type = "") {
+  if (String(type || "").toLowerCase() === "application/pdf") return true;
+  return /\.pdf(\?|$)/i.test(String(url || ""));
+}
 
 function pickFileError(file) {
   if (!file) return "File is required.";
-  if (!ALLOWED_TYPES.has(String(file.type || "").toLowerCase())) return "Invalid file type. Use jpg, jpeg, png, gif, or webp.";
-  if (file.size > MAX_FILE_BYTES) return "Max file size is 5MB.";
+  if (!ALLOWED_TYPES.has(String(file.type || "").toLowerCase())) {
+    return "Invalid file type. Use jpg, jpeg, png, gif, webp, or pdf.";
+  }
+  if (file.size > MAX_FILE_BYTES) return "Max file size is 8MB.";
   return "";
 }
 
@@ -142,7 +149,7 @@ export default function DocumentUploadField({ label, docType, url, onUrlChange, 
           ref={inputRef}
           className="dufFileInput"
           type="file"
-          accept="image/*"
+          accept="image/*,application/pdf"
           disabled={Boolean(disabled) || busy}
           onChange={(e) => {
             const f = e.target.files?.[0] || null;
@@ -164,7 +171,7 @@ export default function DocumentUploadField({ label, docType, url, onUrlChange, 
             </div>
             <div className="dufTitle">
               <div className="dufLabel">{label}</div>
-              <div className="dufSub">jpg/png/webp/gif · max 5MB</div>
+              <div className="dufSub">jpg/png/webp/gif/pdf · max 8MB</div>
             </div>
           </div>
           <div className="dufState">{statusNode}</div>
@@ -188,7 +195,7 @@ export default function DocumentUploadField({ label, docType, url, onUrlChange, 
           ref={inputRef}
           className="dufFileInput"
           type="file"
-          accept="image/*"
+          accept="image/*,application/pdf"
           disabled={Boolean(disabled) || busy}
           onChange={(e) => {
             const f = e.target.files?.[0] || null;
@@ -212,7 +219,15 @@ export default function DocumentUploadField({ label, docType, url, onUrlChange, 
       >
         <div className="dufPreviewWrap">
           {previewImgSrc ? (
-            <img className="dufPreviewImg" src={previewImgSrc} alt={`${label} preview`} loading="lazy" />
+            isPdfUrlOrType(previewImgSrc) ? (
+              <iframe
+                title={`${label} preview`}
+                src={previewImgSrc}
+                style={{ width: "100%", height: "70vh", border: "none", borderRadius: 8 }}
+              />
+            ) : (
+              <img className="dufPreviewImg" src={previewImgSrc} alt={`${label} preview`} loading="lazy" />
+            )
           ) : (
             <div className="dufPreviewEmpty">No file uploaded.</div>
           )}
@@ -250,7 +265,7 @@ export default function DocumentUploadField({ label, docType, url, onUrlChange, 
           </div>
           <div className="dufTitle">
             <div className="dufLabel">{label}</div>
-            <div className="dufSub">Upload a clear image (jpg/png/webp). Max 5MB.</div>
+            <div className="dufSub">Upload a clear image or PDF (jpg/png/webp/pdf). Max 8MB.</div>
           </div>
         </div>
       </div>

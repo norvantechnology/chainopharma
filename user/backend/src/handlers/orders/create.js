@@ -3,7 +3,7 @@ const { parseJsonBody } = require("../../shared/request");
 const { requirePermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
 const { withTransaction, query } = require("../../shared/db");
-const { clean, n, round2, getAccountContextForUser, getAccountProfile, nextOrderNumber, createInAppNotification } = require("./_common");
+const { clean, n, round2, getAccountContextForUser, getAccountProfile, nextOrderNumber, createInAppNotification, marketplaceDiscountPercent } = require("./_common");
 
 async function handler(event) {
   const auth = await requirePermission(event, "ORDERS", "ADD");
@@ -48,8 +48,6 @@ async function handler(event) {
       "You must have an accepted connection with this wholesaler before placing an order."
     );
   }
-  const retailerDiscount = n(link.rows?.[0]?.discount_percent || 0);
-
   const productIds = [
     ...new Set(
       items
@@ -71,7 +69,8 @@ async function handler(event) {
       p.name AS product_name,
       p.drug_name,
       p.packing,
-      p.sales_gst
+      p.sales_gst,
+      COALESCE(p.is_discount_enabled, true) AS is_discount_enabled
     FROM products p
     WHERE p.account_id = $1
       AND p.deleted_at IS NULL
@@ -99,6 +98,11 @@ async function handler(event) {
         COALESCE(b.current_stock, 0)::numeric(14,3) AS current_stock,
         COALESCE(b.is_hold, false) AS is_hold,
         COALESCE(b.stockable, true) AS stockable,
+        COALESCE(b.is_discount_enabled, true) AS is_discount_enabled,
+        COALESCE(b.is_net, false) AS is_net,
+        b.discount_sales,
+        b.retail_discount_percent,
+        b.net_discount_percent,
         b.expiry_date
       FROM product_batches b
       WHERE b.account_id = $1
@@ -120,7 +124,12 @@ async function handler(event) {
       expiry_date,
       mrp,
       COALESCE(sales_rate, mrp, 0)::numeric(14,4) AS unit_price,
-      COALESCE(current_stock, 0)::numeric(14,3) AS current_stock
+      COALESCE(current_stock, 0)::numeric(14,3) AS current_stock,
+      COALESCE(is_discount_enabled, true) AS is_discount_enabled,
+      COALESCE(is_net, false) AS is_net,
+      discount_sales,
+      retail_discount_percent,
+      net_discount_percent
     FROM product_batches
     WHERE account_id = $1
       AND deleted_at IS NULL
@@ -186,7 +195,8 @@ async function handler(event) {
     }
 
     const gross = unitPrice * qty;
-    const discountAmount = round2(gross * (retailerDiscount / 100));
+    const discountPercent = marketplaceDiscountPercent(p, batch);
+    const discountAmount = round2(gross * (discountPercent / 100));
     const taxableAmount = round2(gross - discountAmount);
     const gstPercent = n(p.sales_gst);
     const gstAmount = round2(taxableAmount * (gstPercent / 100));
@@ -202,7 +212,7 @@ async function handler(event) {
       ordered_qty: qty,
       unit_price: round2(unitPrice),
       mrp: batch?.mrp != null ? round2(batch.mrp) : null,
-      discount_percent: retailerDiscount,
+      discount_percent: discountPercent,
       discount_amount: discountAmount,
       taxable_amount: taxableAmount,
       gst_percent: gstPercent,

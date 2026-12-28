@@ -30,10 +30,13 @@ export async function presignUpload({ docType, file }, opts) {
 /** Compress → server put to S3 (preferred). Falls back to legacy presign PUT if put is unavailable. */
 export async function uploadRegistrationDocViaPresign({ docType, file }, opts) {
   let ready = file;
-  try {
-    ready = await compressImageFile(file);
-  } catch {
-    ready = file;
+  const isPdf = String(file?.type || "").toLowerCase() === "application/pdf";
+  if (!isPdf) {
+    try {
+      ready = await compressImageFile(file);
+    } catch {
+      ready = file;
+    }
   }
 
   // Preferred: server-side put (S3 / MinIO) with second-pass compression

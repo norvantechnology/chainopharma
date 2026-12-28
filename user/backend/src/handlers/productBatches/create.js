@@ -3,7 +3,7 @@ const { query } = require("../../shared/db");
 const { parseJsonBody } = require("../../shared/request");
 const { requirePermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
-const { clean, n, computeDerived, validate, computeExpiryStatus, normalizeLooseUnitNameForDb } = require("../../shared/productBatchCalc");
+const { clean, n, computeDerived, validate, computeExpiryStatus, normalizeLooseUnitNameForDb, normalizeExpiryMonthEnd } = require("../../shared/productBatchCalc");
 const { derivePackingUnits } = require("../../shared/packingUnits");
 const { getMfgCompany } = require("../../shared/mfgCompanyPolicy");
 const { refreshLowStockNotifications } = require("../../shared/lowStockInstantNotify");
@@ -58,7 +58,7 @@ async function handler(event) {
     drugName: clean(body.drugName),
     batchNo: clean(body.batchNo),
     barcode: clean(body.barcode),
-    expiryDate: clean(body.expiryDate),
+    expiryDate: normalizeExpiryMonthEnd(body.expiryDate),
     mfgDate: clean(body.mfgDate),
 
     mrp: body.mrp,

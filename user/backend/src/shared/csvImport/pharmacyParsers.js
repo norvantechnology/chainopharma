@@ -32,9 +32,9 @@ function parsePharmacyDateToYmd(dateStr) {
   if (!str) return null;
 
   const formats = [
-    [/^(\d{1,2})\/(\d{4})$/, (m) => new Date(Date.UTC(parseInt(m[2], 10), parseInt(m[1], 10) - 1, 1))],
-    [/^(\d{1,2})\/(\d{2})$/, (m) => new Date(Date.UTC(2000 + parseInt(m[2], 10), parseInt(m[1], 10) - 1, 1))],
-    [/^(\d{1,2})-(\d{4})$/, (m) => new Date(Date.UTC(parseInt(m[2], 10), parseInt(m[1], 10) - 1, 1))],
+    [/^(\d{1,2})\/(\d{4})$/, (m) => new Date(Date.UTC(parseInt(m[2], 10), parseInt(m[1], 10), 0))],
+    [/^(\d{1,2})\/(\d{2})$/, (m) => new Date(Date.UTC(2000 + parseInt(m[2], 10), parseInt(m[1], 10), 0))],
+    [/^(\d{1,2})-(\d{4})$/, (m) => new Date(Date.UTC(parseInt(m[2], 10), parseInt(m[1], 10), 0))],
     [
       /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/,
       (m) => new Date(Date.UTC(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10)))
@@ -44,7 +44,7 @@ function parsePharmacyDateToYmd(dateStr) {
       /^(\d{1,2})-(\d{1,2})-(\d{4})$/,
       (m) => new Date(Date.UTC(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10)))
     ],
-    [/^(\d{2})(\d{4})$/, (m) => new Date(Date.UTC(parseInt(m[2], 10), parseInt(m[1], 10) - 1, 1))]
+    [/^(\d{2})(\d{4})$/, (m) => new Date(Date.UTC(parseInt(m[2], 10), parseInt(m[1], 10), 0))]
   ];
 
   for (const [regex, parse] of formats) {

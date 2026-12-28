@@ -70,7 +70,8 @@ export default function CommonDatePicker({
   ariaLabel = "Date",
   className = "",
   size = "md",
-  disabled = false
+  disabled = false,
+  editable = false
 }) {
   const selectedDate = useMemo(() => parseYmd(value), [value]);
   const today = useMemo(() => new Date(), []);
@@ -79,6 +80,8 @@ export default function CommonDatePicker({
   const [viewYear, setViewYear] = useState(selectedDate?.getFullYear() || today.getFullYear());
   const [viewMonth, setViewMonth] = useState(selectedDate?.getMonth() || today.getMonth());
   const [pos, setPos] = useState({ top: 0, left: 0, maxHeight: POPOVER_HEIGHT });
+  const [typed, setTyped] = useState(() => (parseYmd(value) ? toDisplay(parseYmd(value)) : ""));
+  const [typedFocus, setTypedFocus] = useState(false);
 
   const triggerRef = useRef(null);
   const popoverRef = useRef(null);
@@ -98,6 +101,11 @@ export default function CommonDatePicker({
     setViewYear(selectedDate.getFullYear());
     setViewMonth(selectedDate.getMonth());
   }, [selectedDate]);
+
+  useEffect(() => {
+    if (!editable || typedFocus) return;
+    setTyped(selectedDate ? toDisplay(selectedDate) : "");
+  }, [editable, selectedDate, typedFocus]);
 
   useLayoutEffect(() => {
     if (!open) return undefined;
@@ -173,6 +181,7 @@ export default function CommonDatePicker({
     if (disabled) return;
     const d = new Date(viewYear, viewMonth, day);
     onChange?.(toYmd(d));
+    if (editable) setTyped(toDisplay(d));
     setOpen(false);
   }
 
@@ -180,6 +189,7 @@ export default function CommonDatePicker({
     if (disabled) return;
     const t = new Date();
     onChange?.(toYmd(t));
+    if (editable) setTyped(toDisplay(t));
     setViewYear(t.getFullYear());
     setViewMonth(t.getMonth());
     setOpen(false);
@@ -188,7 +198,40 @@ export default function CommonDatePicker({
   function clearDate() {
     if (disabled) return;
     onChange?.("");
+    setTyped("");
     setOpen(false);
+  }
+
+  function parseTypedDate(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (m) {
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      if (d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3])) return toYmd(d);
+      return null;
+    }
+    m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+    if (!m) return null;
+    const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    if (d.getFullYear() !== Number(m[3]) || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[1])) return null;
+    return toYmd(d);
+  }
+
+  function commitTyped({ restoreInvalid = true } = {}) {
+    const parsed = parseTypedDate(typed);
+    if (parsed === "") {
+      onChange?.("");
+      setTyped("");
+      return true;
+    }
+    if (!parsed) {
+      if (restoreInvalid) setTyped(selectedDate ? toDisplay(selectedDate) : "");
+      return false;
+    }
+    onChange?.(parsed);
+    setTyped(toDisplay(parseYmd(parsed)));
+    return true;
   }
 
   const yearPageStart = Math.floor(Number(viewYear || today.getFullYear()) / 16) * 16;
@@ -342,22 +385,71 @@ export default function CommonDatePicker({
   ) : null;
 
   return (
-    <div className={`cdp ${size === "sm" ? "cdp_sm" : ""} ${className}`.trim()}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={`cdpInput ${!selectedDate ? "cdpInput_placeholder" : ""} ${open ? "cdpInput_open" : ""}`}
-        aria-label={ariaLabel}
-        aria-haspopup="dialog"
-        aria-expanded={open ? "true" : "false"}
-        disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span className="cdpInputText">{displayText}</span>
-        <span className="cdpInputIcon" aria-hidden="true">
-          <IconCalendar />
-        </span>
-      </button>
+    <div className={`cdp ${size === "sm" ? "cdp_sm" : ""} ${editable ? "cdp_typed" : ""} ${className}`.trim()}>
+      {editable ? (
+        <>
+          <input
+            ref={triggerRef}
+            className={`cdpInput cdpInput_text ${!typed ? "cdpInput_placeholder" : ""} ${open ? "cdpInput_open" : ""}`.trim()}
+            value={typed}
+            placeholder={placeholder}
+            aria-label={ariaLabel}
+            disabled={disabled}
+            inputMode="numeric"
+            autoComplete="off"
+            onFocus={() => setTypedFocus(true)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setTyped(next);
+              const parsed = parseTypedDate(next);
+              if (parsed === "") {
+                onChange?.("");
+                return;
+              }
+              if (parsed) onChange?.(parsed);
+            }}
+            onBlur={() => {
+              setTypedFocus(false);
+              commitTyped();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitTyped();
+                setOpen(false);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="cdpInputIconBtn"
+            aria-label={`Open ${ariaLabel} picker`}
+            disabled={disabled}
+            onClick={() => {
+              commitTyped({ restoreInvalid: false });
+              setOpen((v) => !v);
+            }}
+          >
+            <IconCalendar />
+          </button>
+        </>
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`cdpInput ${!selectedDate ? "cdpInput_placeholder" : ""} ${open ? "cdpInput_open" : ""}`}
+          aria-label={ariaLabel}
+          aria-haspopup="dialog"
+          aria-expanded={open ? "true" : "false"}
+          disabled={disabled}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span className="cdpInputText">{displayText}</span>
+          <span className="cdpInputIcon" aria-hidden="true">
+            <IconCalendar />
+          </span>
+        </button>
+      )}
 
       {popoverNode && typeof document !== "undefined" ? createPortal(popoverNode, document.body) : null}
     </div>

@@ -21,7 +21,7 @@ import { NAV_LABELS } from "../constants/navLabels.js";
 import { IconProducts, IconStockAlert } from "../components/ui/AppIcons.jsx";
 import { IconBtn, IconEdit, IconLayers, IconPlus, IconTrash } from "../components/TableActionKit.jsx";
 import { fmtMoney } from "../utils/format.js";
-import { formatBatchExpiryRelativePhrase } from "../utils/batchExpiryDisplay.js";
+import { formatBatchExpiryMonthYear, formatBatchExpiryRelativePhrase } from "../utils/batchExpiryDisplay.js";
 import "./QualityMasterPage.css";
 import CsvImportWizard from "../components/import/CsvImportWizard.jsx";
 import { downloadCsvFile } from "../components/reports/reportExport.js";
@@ -352,6 +352,7 @@ export default function QualityMasterPage() {
       schemeQtyFree: p.scheme_qty_free != null ? String(p.scheme_qty_free) : "",
       salesGST: gstStr(p.sales_gst),
       purchaseGST: gstStr(p.purchase_gst),
+      hsnCode: p.hsn_code || "",
       openingStock: "0",
       stockable: p.stockable !== false,
       openStockFreeQty: "",
@@ -403,6 +404,7 @@ export default function QualityMasterPage() {
       schemeQtyFree: r.scheme_qty_free ?? "",
       salesGST: r.sales_gst ?? "",
       purchaseGST: r.purchase_gst ?? "",
+      hsnCode: r.hsn_code || r.hsnCode || "",
       // DB may store NULL opening/free qty for legacy rows  empty string fails modal validation ("required").
       openingStock: r.opening_stock != null && r.opening_stock !== "" ? String(r.opening_stock) : "0",
       openStockFreeQty:
@@ -805,6 +807,7 @@ export default function QualityMasterPage() {
                 }
               },
               { id: "sales_scheme", header: "Scheme", sortable: false, render: (r) => <span style={{ color: "var(--color-text-3)" }}>{r.sales_scheme || ""}</span> },
+              { id: "hsn_code", header: "HSN", sortable: false, render: (r) => <span style={{ color: "var(--color-text-3)" }}>{r.hsn_code || ""}</span> },
               ...(isRetailer
                 ? [
                     {
@@ -816,12 +819,6 @@ export default function QualityMasterPage() {
                         if (!mfg) return <span style={{ color: "var(--color-text-3)" }}></span>;
                         return <span title={r.mfg_company_name || ""}>{mfg}</span>;
                       }
-                    },
-                    {
-                      id: "hsn_code",
-                      header: "HSN",
-                      sortable: false,
-                      render: (r) => <span style={{ color: "var(--color-text-3)" }}>{r.hsn_code || ""}</span>
                     },
                     {
                       id: "rack_location",
@@ -1140,7 +1137,7 @@ export default function QualityMasterPage() {
                         </td>
                         <td className="qmBDTd qmBDTd_expiry" data-label="Expiry">
                           <div className={`qmBDExpiry ${status === "EXPIRED" ? "qmBDExpiry_exp" : status === "NEAR_EXPIRY" ? "qmBDExpiry_near" : ""}`}>
-                            {formatYmdFriendly(b.expiry_date) || ""}
+                            {formatBatchExpiryMonthYear(b.expiry_date) || ""}
                           </div>
                           {d != null ? (
                             <div className="qmBDExpiryMeta">{formatBatchExpiryRelativePhrase(b.expiry_date)}</div>

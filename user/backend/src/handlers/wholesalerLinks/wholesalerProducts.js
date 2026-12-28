@@ -18,7 +18,8 @@ function sellableBatchWhere(alias = "") {
 
 /**
  * GET /wholesaler-links/{wholesalerAccountId}/products
- * Retailer: list products of an ACTIVE wholesaler, each with sellable batches[].
+ * Retailer: list products of an ACTIVE wholesaler with sellable stock/rate + batch_count.
+ * Full batch pages: GET /api/product-batches?product_id=…&sellable=1&page=&limit=
  */
 async function handler(event) {
   const auth = await requirePermission(event, "WHOLESALER_LINKS", "VIEW");
@@ -68,7 +69,7 @@ async function handler(event) {
     if (search) {
       filterParams.push(`%${search}%`);
       baseFilters.push(
-        `(p.name ILIKE $2 OR p.code ILIKE $2 OR COALESCE(p.drug_name, '') ILIKE $2)`
+        `(p.name ILIKE $2 OR p.code ILIKE $2 OR COALESCE(p.drug_name, '') ILIKE $2 OR COALESCE(p.hsn_code, '') ILIKE $2)`
       );
     }
     const whereSql = baseFilters.join(" AND ");
@@ -83,12 +84,12 @@ async function handler(event) {
     );
     const total = Number(countRes.rows?.[0]?.c || 0);
 
-    const listParams = [wholesalerAccountId, link.discount_percent];
+    const listParams = [wholesalerAccountId];
     const listFilters = ["p.account_id = $1", "p.deleted_at IS NULL"];
     if (search) {
       listParams.push(`%${search}%`);
       listFilters.push(
-        `(p.name ILIKE $3 OR p.code ILIKE $3 OR COALESCE(p.drug_name, '') ILIKE $3)`
+        `(p.name ILIKE $2 OR p.code ILIKE $2 OR COALESCE(p.drug_name, '') ILIKE $2 OR COALESCE(p.hsn_code, '') ILIKE $2)`
       );
     }
     listParams.push(limit);
@@ -136,6 +137,7 @@ async function handler(event) {
         p.code AS product_code,
         p.name AS product_name,
         p.drug_name,
+        p.hsn_code,
         p.packing,
         COALESCE(rate.sales_rate, rate.mrp, 0)::numeric(14,4) AS sales_rate,
         COALESCE(rate.sales_rate, rate.mrp, 0)::numeric(14,4) AS unit_price,
@@ -144,7 +146,7 @@ async function handler(event) {
         NULL::numeric AS max_order_qty,
         p.sales_gst,
         COALESCE(stock.current_stock, 0) AS current_stock,
-        $2::numeric AS retailer_discount_percent
+        0::numeric AS retailer_discount_percent
       FROM products p
       LEFT JOIN stock ON stock.product_id = p.id
       LEFT JOIN rate ON rate.product_id = p.id
@@ -158,48 +160,28 @@ async function handler(event) {
     const items = r.rows || [];
     const productIds = items.map((x) => x.product_id).filter(Boolean);
 
-    const batchesByProduct = new Map();
+    const batchCountByProduct = new Map();
     if (productIds.length) {
-      const batchRes = await query(
+      const batchCountRes = await query(
         `
-        SELECT
-          b.product_id,
-          b.id AS batch_id,
-          b.id,
-          b.batch_no,
-          b.expiry_date,
-          b.mfg_date,
-          b.mrp,
-          COALESCE(b.sales_rate, b.mrp, 0)::numeric(14,4) AS sales_rate,
-          COALESCE(b.sales_rate, b.mrp, 0)::numeric(14,4) AS unit_price,
-          COALESCE(b.current_stock, 0)::numeric(14,3) AS current_stock,
-          COALESCE(b.current_free_stock, 0)::numeric(14,3) AS current_free_stock,
-          b.packing_units,
-          b.is_hold,
-          b.stockable
+        SELECT b.product_id, COUNT(*)::int AS batch_count
         FROM product_batches b
         WHERE b.account_id = $1
           AND b.product_id = ANY($2::uuid[])
           AND ${sellableBatchWhere("b")}
-        ORDER BY b.product_id ASC, b.expiry_date ASC NULLS LAST, b.created_at DESC
+        GROUP BY b.product_id
         `,
         [wholesalerAccountId, productIds]
       );
-      for (const b of batchRes.rows || []) {
-        const key = String(b.product_id);
-        if (!batchesByProduct.has(key)) batchesByProduct.set(key, []);
-        batchesByProduct.get(key).push(b);
+      for (const row of batchCountRes.rows || []) {
+        batchCountByProduct.set(String(row.product_id), Number(row.batch_count || 0));
       }
     }
 
-    const itemsWithBatches = items.map((p) => {
-      const batches = batchesByProduct.get(String(p.product_id)) || [];
-      return {
-        ...p,
-        batch_count: batches.length,
-        batches
-      };
-    });
+    const itemsWithBatchMeta = items.map((p) => ({
+      ...p,
+      batch_count: batchCountByProduct.get(String(p.product_id)) || 0
+    }));
 
     return ok(
       {
@@ -211,7 +193,7 @@ async function handler(event) {
           credit_days: link.credit_days,
           credit_limit: link.credit_limit
         },
-        items: itemsWithBatches
+        items: itemsWithBatchMeta
       },
       paginationMeta(page, limit, total)
     );

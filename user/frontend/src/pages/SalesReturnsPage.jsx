@@ -14,7 +14,7 @@ import { confirmSalesReturn, createSalesReturn, getSalesInvoice, listSalesInvoic
 import { listProducts } from "../services/productService.js";
 import { listProductBatches } from "../services/productBatchService.js";
 import { sortBatchesByExpiryAsc } from "../utils/batchSort.js";
-import { batchExpiryDaysInlineSuffix, formatBatchExpiryRelativePhrase } from "../utils/batchExpiryDisplay.js";
+import { batchExpiryDaysInlineSuffix, formatBatchExpiryMonthYear, formatBatchExpiryRelativePhrase } from "../utils/batchExpiryDisplay.js";
 import CommonSelectField from "../components/CommonSelectField.jsx";
 import { toProductOption } from "../utils/productLabel.js";
 import { parseApiError } from "../utils/api.js";
@@ -62,6 +62,7 @@ function mapInvoiceItemToReturnLine(x) {
     batchId: x.batch_id || "",
     productName: x.product_name || "",
     batchNo: x.batch_no || "",
+    expiryDate: String(x.expiry_date || "").slice(0, 10),
     salesInvoiceItemId: x.id || "",
     soldQty,
     soldLooseQty,
@@ -348,11 +349,16 @@ export default function SalesReturnsPage() {
           <div className="raField"><label>Customer <span className="reqMark" aria-hidden="true">*</span></label><MasterSelectWithCreate kind="customer" value={form.customerId} onChange={(v) => setForm((p) => ({ ...p, customerId: v, salesInvoiceId: "", items: [emptyReturnItem()] }))} onListsRefresh={refreshCustomersOnly} placeholder="Select customer" options={customers.map((c) => ({ value: c.id, label: c.name }))} /></div>
           <div className="raField">
             <label>Linked Invoice {isRetailer ? <span className="raSubMuted" style={{ color: "var(--color-text-3)", fontWeight: 600 }}>(optional)</span> : <span className="reqMark" aria-hidden="true">*</span>}</label>
-            <select
-              className="raInput"
+            <CommonSelectField
               value={form.salesInvoiceId}
-              onChange={async (e) => {
-                const salesInvoiceId = e.target.value;
+              placeholder={isRetailer ? "No invoice  counter return" : "Select invoice"}
+              options={(invoices || [])
+                .filter((x) => !form.customerId || String(x.customer_id) === String(form.customerId))
+                .map((inv) => ({
+                  value: inv.id,
+                  label: `${inv.invoice_number} (${String(inv.invoice_date || "").slice(0, 10)})`
+                }))}
+              onChange={async (salesInvoiceId) => {
                 if (!salesInvoiceId) {
                   setForm((p) => ({ ...p, salesInvoiceId: "", items: [emptyReturnItem()] }));
                   return;
@@ -369,19 +375,10 @@ export default function SalesReturnsPage() {
                 }
                 setBusy(false);
               }}
-            >
-              <option value="">{isRetailer ? "No invoice  counter return" : "Select invoice"}</option>
-              {(invoices || [])
-                .filter((x) => !form.customerId || String(x.customer_id) === String(form.customerId))
-                .map((inv) => (
-                  <option key={inv.id} value={inv.id}>
-                    {inv.invoice_number} ({String(inv.invoice_date || "").slice(0, 10)})
-                  </option>
-                ))}
-            </select>
+            />
           </div>
           <div className="raField"><label>Return Date <span className="reqMark" aria-hidden="true">*</span></label><CommonDatePicker value={form.returnDate} onChange={(v) => setForm((p) => ({ ...p, returnDate: v }))} ariaLabel="Return date" /></div>
-          <div className="raField"><label>Reason</label><select className="raInput" value={form.returnReason} onChange={(e) => setForm((p) => ({ ...p, returnReason: e.target.value }))}><option>DAMAGED</option><option>EXPIRED</option><option>WRONG_PRODUCT</option><option>EXCESS</option><option>PATIENT_RETURNED</option><option>OTHER</option></select></div>
+          <div className="raField"><label>Reason</label><CommonSelectField value={form.returnReason} includePlaceholder={false} options={["DAMAGED", "EXPIRED", "WRONG_PRODUCT", "EXCESS", "PATIENT_RETURNED", "OTHER"].map((v) => ({ value: v, label: v }))} onChange={(v) => setForm((p) => ({ ...p, returnReason: v }))} /></div>
           <div className="raField sfmFull"><label>Notes</label><input className="raInput" value={form.notes} onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))} /></div>
           <div className="sfmFull srmItemsHead">
             <div className="sfmTitle">Return Items</div>
@@ -415,7 +412,7 @@ export default function SalesReturnsPage() {
                   <div className="srmBadge srmBadge_expiry" title={formatBatchExpiryRelativePhrase(it.expiryDate)}>
                     <span>Expiry</span>
                     <strong>
-                      {String(it.expiryDate).slice(0, 10)}
+                      {formatBatchExpiryMonthYear(it.expiryDate) || String(it.expiryDate).slice(0, 10)}
                       <span className="srmExpirySub"> · {formatBatchExpiryRelativePhrase(it.expiryDate)}</span>
                     </strong>
                   </div>
@@ -478,7 +475,7 @@ export default function SalesReturnsPage() {
                       placeholder="Pick batch"
                       options={sortBatchesByExpiryAsc(it.availableBatches || []).map((b) => {
                         const ex = String(b.expiry_date || "").slice(0, 10);
-                        return { value: b.id, label: `${b.batch_no} | Exp ${ex}${batchExpiryDaysInlineSuffix(ex)}` };
+                        return { value: b.id, label: `${b.batch_no} | Exp ${formatBatchExpiryMonthYear(ex) || ex}${batchExpiryDaysInlineSuffix(ex)}` };
                       })}
                       onChange={(batchId) => {
                         const b = (it.availableBatches || []).find((x) => String(x.id) === String(batchId));

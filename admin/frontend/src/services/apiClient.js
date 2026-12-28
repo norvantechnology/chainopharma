@@ -24,7 +24,8 @@ export async function apiGet(path, opts) {
     headers: {
       accept: "application/json",
       ...(auth?.accessToken ? { Authorization: `Bearer ${auth.accessToken}` } : {})
-    }
+    },
+    cache: "no-store"
   });
   const json = await res.json().catch(() => null);
   const resp = { status: res.status, json };
@@ -44,6 +45,7 @@ export async function apiPost(path, body, opts) {
       accept: "application/json",
       ...(auth?.accessToken ? { Authorization: `Bearer ${auth.accessToken}` } : {})
     },
+    cache: "no-store",
     body: JSON.stringify(body || {})
   });
   const json = await res.json().catch(() => null);
@@ -64,6 +66,7 @@ export async function apiPatch(path, body, opts) {
       accept: "application/json",
       ...(auth?.accessToken ? { Authorization: `Bearer ${auth.accessToken}` } : {})
     },
+    cache: "no-store",
     body: JSON.stringify(body || {})
   });
   const json = await res.json().catch(() => null);
@@ -84,6 +87,7 @@ export async function apiPut(path, body, opts) {
       accept: "application/json",
       ...(auth?.accessToken ? { Authorization: `Bearer ${auth.accessToken}` } : {})
     },
+    cache: "no-store",
     body: JSON.stringify(body || {})
   });
   const json = await res.json().catch(() => null);
@@ -102,7 +106,8 @@ export async function apiDelete(path, opts) {
     headers: {
       accept: "application/json",
       ...(auth?.accessToken ? { Authorization: `Bearer ${auth.accessToken}` } : {})
-    }
+    },
+    cache: "no-store"
   });
   const json = await res.json().catch(() => null);
   const resp = { status: res.status, json };

@@ -181,6 +181,7 @@ function buildSalesInvoiceBodyHtml(data) {
         return `<tr>
           <td class="prCenter">${i + 1}</td>
           <td>${esc(it.product_name || it.drug_name || "")}${it.product_code ? `<br><span style="color:#888;font-size:9px">${esc(it.product_code)}</span>` : ""}</td>
+          <td>${esc(it.hsn_code || "-")}</td>
           <td>${esc(it.batch_no || "-")}</td>
           <td class="prCenter">${expiry(it.expiry_date)}</td>
           <td class="prNum">${money(it.mrp)}</td>
@@ -192,7 +193,7 @@ function buildSalesInvoiceBodyHtml(data) {
           <td class="prNum"><strong>${money(it.line_total)}</strong></td>
         </tr>`;
       }).join("")
-    : `<tr><td colspan="11" class="prEmpty">No items</td></tr>`;
+    : `<tr><td colspan="12" class="prEmpty">No items</td></tr>`;
 
   /* ── Tax summary rows ── */
   const taxRows = taxSum.length
@@ -277,6 +278,7 @@ function buildSalesInvoiceBodyHtml(data) {
             <tr>
               <th class="prCenter">#</th>
               <th>Product</th>
+              <th>HSN</th>
               <th>Batch</th>
               <th class="prCenter">Expiry</th>
               <th class="prNum">MRP</th>

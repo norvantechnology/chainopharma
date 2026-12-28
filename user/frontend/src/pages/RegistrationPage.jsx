@@ -10,6 +10,7 @@ import { otpRequestSuccessMessage } from "../utils/authUiMessages.js";
 import "./RegistrationPage.css";
 import { APP_DISPLAY_NAME } from "../constants/brand.js";
 import { IconPlus } from "../components/ui/AppIcons.jsx";
+import CommonSelectField from "../components/CommonSelectField.jsx";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"]);
@@ -312,13 +313,19 @@ export default function RegistrationPage() {
                       <div className="field">
                         <label>Phone <span className="reqMark" aria-hidden="true">*</span></label>
                         <div className="regPhoneRow">
-                          <select className="regSelect" value={countryCode} onChange={(e) => setCountryCode(e.target.value)}>
-                            <option value="+91">🇮🇳 +91</option>
-                            <option value="+1">🇺🇸 +1</option>
-                            <option value="+44">🇬🇧 +44</option>
-                            <option value="+61">🇦🇺 +61</option>
-                            <option value="+971">🇦🇪 +971</option>
-                          </select>
+                          <CommonSelectField
+                            value={countryCode}
+                            includePlaceholder={false}
+                            ariaLabel="Country code"
+                            options={[
+                              { value: "+91", label: "🇮🇳 +91" },
+                              { value: "+1", label: "🇺🇸 +1" },
+                              { value: "+44", label: "🇬🇧 +44" },
+                              { value: "+61", label: "🇦🇺 +61" },
+                              { value: "+971", label: "🇦🇪 +971" }
+                            ]}
+                            onChange={(v) => setCountryCode(v)}
+                          />
                           <input className="regInput" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} onInput={sanitizePhone} placeholder="9876543210" />
                         </div>
                       </div>

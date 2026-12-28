@@ -64,7 +64,11 @@ async function handler(event) {
       const invoice = inv.rows?.[0];
       if (!invoice) return { err: fail(404, "NOT_FOUND", "Purchase invoice not found.") };
 
-      if (invoice.division_id) {
+      if (invoice.vendor_id) {
+        if (String(invoice.vendor_id) !== vendorId) {
+          return { err: fail(400, "VALIDATION_ERROR", "Payment party must match invoice party.") };
+        }
+      } else if (invoice.division_id) {
         if (String(invoice.division_id) !== vendorId) {
           return { err: fail(400, "VALIDATION_ERROR", "Payment division must match invoice division (vendorId carries division id for legacy clients).") };
         }

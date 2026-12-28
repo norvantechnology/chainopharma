@@ -11,6 +11,7 @@ import { otpRequestSuccessMessage } from "../utils/authUiMessages.js";
 import { isCountryCodeLike, isEmailLike, isPhoneDigitsValid, normalizePhoneDigits } from "../utils/validation.js";
 import { ShieldCheck, IconAuthEye, IconAuthLock, IconAuthMail, IconPlus } from "../components/ui/AppIcons.jsx";
 import { InlineButtonProgress } from "../components/ui/buttons.jsx";
+import CommonSelectField from "../components/CommonSelectField.jsx";
 import "./AuthUnifiedPage.css";
 
 /* ── Step indicator ── */
@@ -429,16 +430,13 @@ export default function AuthUnifiedPage() {
                     <div className="field">
                       <label>Phone <span className="reqMark" aria-hidden="true">*</span></label>
                       <div className="phoneRow">
-                        <select
+                        <CommonSelectField
                           value={countryCode}
-                          onChange={(e) => setCountryCode(e.target.value)}
-                          aria-label="Country code"
-                        >
-                          <option value="+91">+91</option>
-                          <option value="+1">+1</option>
-                          <option value="+44">+44</option>
-                          <option value="+971">+971</option>
-                        </select>
+                          includePlaceholder={false}
+                          ariaLabel="Country code"
+                          options={["+91", "+1", "+44", "+971"].map((v) => ({ value: v, label: v }))}
+                          onChange={(v) => setCountryCode(v)}
+                        />
                         <input
                           className="no-icon"
                           type="tel"

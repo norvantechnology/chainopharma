@@ -1,4 +1,5 @@
 import CommonModal from "./CommonModal.jsx";
+import CommonSelectField from "./CommonSelectField.jsx";
 import { InlineButtonProgress } from "./ui/buttons.jsx";
 import { IconEmail } from "./TableActionKit.jsx";
 import { IconMessageChannelDeco } from "./TableActionKit.jsx";
@@ -66,16 +67,13 @@ export default function PartyContactEmailModal({
           <div className="raField">
             <label>Phone</label>
             <div className="sbmPhoneRow">
-              <select
-                className="raInput"
+              <CommonSelectField
                 value={phoneCountryCode || "+91"}
-                onChange={(e) => onPhoneCountryChange?.(e.target.value)}
-                aria-label="Phone country"
-              >
-                <option value="+91">+91</option>
-                <option value="+1">+1</option>
-                <option value="+44">+44</option>
-              </select>
+                includePlaceholder={false}
+                ariaLabel="Phone country"
+                options={["+91", "+1", "+44"].map((v) => ({ value: v, label: v }))}
+                onChange={(v) => onPhoneCountryChange?.(v)}
+              />
               <input
                 className="raInput"
                 type="tel"

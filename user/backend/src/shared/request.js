@@ -1,8 +1,10 @@
+const { upperCapsBody } = require("./upperCaps");
+
 function parseJsonBody(event) {
   if (!event || !event.body) return {};
-  if (typeof event.body === "object") return event.body;
+  if (typeof event.body === "object") return upperCapsBody(event.body);
   try {
-    return JSON.parse(event.body);
+    return upperCapsBody(JSON.parse(event.body));
   } catch {
     return {};
   }

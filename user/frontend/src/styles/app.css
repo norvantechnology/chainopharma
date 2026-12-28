@@ -1,5 +1,23 @@
 /* Global app-level styles. Pages handle their own layout. */
 
+/* After login, every label, table value, button, and field is shown in capitals. */
+html[data-caps="1"],
+html[data-caps="1"] body,
+html[data-caps="1"] body * {
+  text-transform: uppercase !important;
+}
+
+html[data-caps="1"] input[type="password"],
+html[data-caps="1"] input[autocomplete="current-password"],
+html[data-caps="1"] input[autocomplete="new-password"] {
+  text-transform: none !important;
+}
+
+html[data-caps="1"] input::placeholder,
+html[data-caps="1"] textarea::placeholder {
+  text-transform: uppercase !important;
+}
+
 /* Compact spacing inside authenticated main surface (mobile) */
 @media (max-width: 720px) {
   [data-app-main] .pageWrap {

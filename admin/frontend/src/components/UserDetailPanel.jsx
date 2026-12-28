@@ -40,6 +40,60 @@ const ICON = {
   )
 };
 
+function isPdfUrl(url) {
+  return /\.pdf(\?|$)/i.test(String(url || "").trim());
+}
+
+function AdminDocCard({ label, number, url, onPreview }) {
+  const cleanUrl = String(url || "").trim();
+  const isPdf = isPdfUrl(cleanUrl);
+  return (
+    <div className="udpLicenseCard">
+      <div className="udpLicenseLabel">{label}</div>
+      {number ? <div className="udpLicenseNum">{number}</div> : null}
+      {cleanUrl ? (
+        <div className="udpDocBlock">
+          {!isPdf ? (
+            <button
+              type="button"
+              className="udpDocThumbBtn"
+              onClick={() => onPreview?.({ label, url: cleanUrl, isPdf: false })}
+              title={`Preview ${label}`}
+            >
+              <img className="udpDocThumb" src={cleanUrl} alt={label} loading="lazy" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="udpDocPdfBadge"
+              onClick={() => onPreview?.({ label, url: cleanUrl, isPdf: true })}
+            >
+              PDF Document · Click to preview
+            </button>
+          )}
+          <div className="udpDocActions">
+            <button
+              type="button"
+              className="udpLicenseLink udpLicenseLinkBtn"
+              onClick={() => onPreview?.({ label, url: cleanUrl, isPdf })}
+            >
+              Preview
+            </button>
+            <a className="udpLicenseLink" href={cleanUrl} target="_blank" rel="noreferrer">
+              <span className="udpLinkIco" aria-hidden="true">
+                <ICON.Link />
+              </span>
+              Open document
+            </a>
+          </div>
+        </div>
+      ) : (
+        <div className="udpDocMissing">No document uploaded</div>
+      )}
+    </div>
+  );
+}
+
 function initials(name = "") {
   const parts = String(name || "")
     .trim()
@@ -129,6 +183,7 @@ export default function UserDetailPanel({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(null);
   const [saveBusy, setSaveBusy] = useState(false);
+  const [docPreview, setDocPreview] = useState(null);
   const panelRef = useRef(null);
 
   useEffect(() => {
@@ -386,16 +441,12 @@ export default function UserDetailPanel({
               </div>
             ) : ui?.gstCertificateUrl ? (
               <div style={{ marginTop: 10 }}>
-                <div className="udpLicenseCard">
-                  <div className="udpLicenseLabel">GST Certificate</div>
-                  <div className="udpLicenseNum">Document</div>
-                  <a className="udpLicenseLink" href={ui.gstCertificateUrl} target="_blank" rel="noreferrer">
-                    <span className="udpLinkIco" aria-hidden="true">
-                      <ICON.Link />
-                    </span>
-                    View document
-                  </a>
-                </div>
+                <AdminDocCard
+                  label="GST Certificate"
+                  number={ui?.gstNumber ? `GST: ${ui.gstNumber}` : "Document"}
+                  url={ui.gstCertificateUrl}
+                  onPreview={setDocPreview}
+                />
               </div>
             ) : null}
           </div>
@@ -494,7 +545,7 @@ export default function UserDetailPanel({
           </div>
         </div>
 
-        {editing || ui?.drugLicense1Number || ui?.drugLicense2Number ? (
+        {editing || ui?.drugLicense1Number || ui?.drugLicense2Number || ui?.drugLicense1Url || ui?.drugLicense2Url ? (
           <div className="udpSection">
             <div className="udpSectionTitle">Drug Licenses</div>
             {editing && draft ? (
@@ -534,33 +585,21 @@ export default function UserDetailPanel({
               </>
             ) : (
               <>
-                {ui?.drugLicense1Number ? (
-                  <div className="udpLicenseCard">
-                    <div className="udpLicenseLabel">License 1</div>
-                    <div className="udpLicenseNum">{ui.drugLicense1Number}</div>
-                    {ui?.drugLicense1Url ? (
-                      <a className="udpLicenseLink" href={ui.drugLicense1Url} target="_blank" rel="noreferrer">
-                        <span className="udpLinkIco" aria-hidden="true">
-                          <ICON.Link />
-                        </span>
-                        View document
-                      </a>
-                    ) : null}
-                  </div>
+                {ui?.drugLicense1Number || ui?.drugLicense1Url ? (
+                  <AdminDocCard
+                    label="License 1"
+                    number={ui?.drugLicense1Number || ""}
+                    url={ui?.drugLicense1Url || ""}
+                    onPreview={setDocPreview}
+                  />
                 ) : null}
-                {ui?.drugLicense2Number ? (
-                  <div className="udpLicenseCard">
-                    <div className="udpLicenseLabel">License 2</div>
-                    <div className="udpLicenseNum">{ui.drugLicense2Number}</div>
-                    {ui?.drugLicense2Url ? (
-                      <a className="udpLicenseLink" href={ui.drugLicense2Url} target="_blank" rel="noreferrer">
-                        <span className="udpLinkIco" aria-hidden="true">
-                          <ICON.Link />
-                        </span>
-                        View document
-                      </a>
-                    ) : null}
-                  </div>
+                {ui?.drugLicense2Number || ui?.drugLicense2Url ? (
+                  <AdminDocCard
+                    label="License 2"
+                    number={ui?.drugLicense2Number || ""}
+                    url={ui?.drugLicense2Url || ""}
+                    onPreview={setDocPreview}
+                  />
                 ) : null}
               </>
             )}
@@ -610,6 +649,44 @@ export default function UserDetailPanel({
           </div>
         ) : null}
       </aside>
+      {docPreview ? (
+        <div
+          className="udpDocModalOverlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${docPreview.label} preview`}
+          onClick={() => setDocPreview(null)}
+        >
+          <div className="udpDocModalBox" onClick={(e) => e.stopPropagation()}>
+            <div className="udpDocModalHead">
+              <div className="udpDocModalTitle">{docPreview.label}</div>
+              <div className="udpDocModalHeadActions">
+                <a className="udpLicenseLink" href={docPreview.url} target="_blank" rel="noreferrer">
+                  <span className="udpLinkIco" aria-hidden="true">
+                    <ICON.Link />
+                  </span>
+                  Open in new tab
+                </a>
+                <button
+                  type="button"
+                  className="udpCloseBtn"
+                  onClick={() => setDocPreview(null)}
+                  aria-label="Close document preview"
+                >
+                  <ICON.Close />
+                </button>
+              </div>
+            </div>
+            <div className="udpDocModalBody">
+              {docPreview.isPdf ? (
+                <iframe title={docPreview.label} src={docPreview.url} className="udpDocModalFrame" />
+              ) : (
+                <img src={docPreview.url} alt={docPreview.label} className="udpDocModalImg" />
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

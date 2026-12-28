@@ -8,6 +8,8 @@ import "./styles/modal-clean.css";
 import { useEffect, useState } from "react";
 import { APP_DOCUMENT_TITLE } from "./constants/brand.js";
 import { bootstrapAuth } from "./services/authBootstrap.js";
+import { onAuthChanged, readAuth } from "./services/authStorage.js";
+import { installForceCaps, setCapsMode } from "./utils/forceCaps.js";
 
 export default function App() {
   const [authHydrated, setAuthHydrated] = useState(false);
@@ -28,6 +30,18 @@ export default function App() {
 
   useEffect(() => {
     document.title = APP_DOCUMENT_TITLE;
+  }, []);
+
+  useEffect(() => {
+    const syncCaps = () => setCapsMode(Boolean(readAuth()?.refreshToken));
+    syncCaps();
+    const stopCaps = installForceCaps();
+    const stopAuth = onAuthChanged(syncCaps);
+    return () => {
+      stopCaps();
+      stopAuth();
+      setCapsMode(false);
+    };
   }, []);
 
   if (!authHydrated) {

@@ -66,7 +66,15 @@ async function handler(event) {
           continue;
         }
 
-        if (invoice.division_id) {
+        if (invoice.vendor_id) {
+          await q(
+            `INSERT INTO vendor_payments (
+               account_id, vendor_id, purchase_invoice_id, payment_date, amount, payment_mode,
+               reference_number, notes, created_by_user_id
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+            [ctx.accountId, invoice.vendor_id, invoice.id, paymentDate, due, paymentMode, referenceNumber, notes, actorId]
+          );
+        } else if (invoice.division_id) {
           const div = await q(
             `SELECT mfg_company_id FROM divisions WHERE id = $1 AND account_id = $2 AND deleted_at IS NULL LIMIT 1`,
             [invoice.division_id, ctx.accountId]
@@ -80,13 +88,8 @@ async function handler(event) {
             [ctx.accountId, invoice.division_id, mfgId, invoice.id, paymentDate, due, paymentMode, referenceNumber, notes, actorId]
           );
         } else {
-          await q(
-            `INSERT INTO vendor_payments (
-               account_id, vendor_id, purchase_invoice_id, payment_date, amount, payment_mode,
-               reference_number, notes, created_by_user_id
-             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-            [ctx.accountId, invoice.vendor_id, invoice.id, paymentDate, due, paymentMode, referenceNumber, notes, actorId]
-          );
+          skipped.push({ invoiceId, invoiceNumber: invoice.invoice_number, reason: "NO_PARTY" });
+          continue;
         }
         const summary = await refreshInvoicePaymentSummary(q, ctx.accountId, invoice.id);
         completed.push({

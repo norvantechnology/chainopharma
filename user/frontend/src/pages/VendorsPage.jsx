@@ -27,7 +27,7 @@ export default function VendorsPage() {
   const user = auth?.user || null;
   const [authTick, setAuthTick] = useState(0);
   const isRetailer = useMemo(() => isRetailerAuth(auth), [auth]);
-  const entityLabel = isRetailer ? "supplier" : "vendor";
+  const entityLabel = "party";
 
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState([]);
@@ -138,8 +138,8 @@ export default function VendorsPage() {
       >
         <div className="pageWrap">
           <div className="pageCard">
-            <div className="raTitle">{NAV_LABELS.vendors}</div>
-            <div className="raSub">You don’t have permission to view {isRetailer ? "suppliers" : "vendors"}.</div>
+            <div className="raTitle">{NAV_LABELS.parties}</div>
+            <div className="raSub">You don’t have permission to view parties.</div>
           </div>
         </div>
       </AppShell>
@@ -158,7 +158,7 @@ export default function VendorsPage() {
       <div className="pageWrap">
         <div className="raTop">
           <div>
-            <div className="raTitle">{NAV_LABELS.vendors}</div>
+            <div className="raTitle">{NAV_LABELS.parties}</div>
           </div>
         </div>
 
@@ -167,7 +167,7 @@ export default function VendorsPage() {
             title=""
             subtitle=""
             compact
-            countText={busy ? "Loading…" : `${filtered.length} ${isRetailer ? "suppliers" : "vendors"}`}
+            countText={busy ? "Loading…" : `${filtered.length} ${filtered.length === 1 ? "party" : "parties"}`}
             search={search}
             onSearchChange={setSearch}
             controlsPlacement="top"
@@ -242,7 +242,7 @@ export default function VendorsPage() {
                       { key: "is_active", label: "is_active" }
                     ];
                     downloadCsvFile(
-                      "suppliers_export.csv",
+                      "parties_export.csv",
                       cols,
                       filtered.map((v) => ({
                         code: v.code,
@@ -305,7 +305,7 @@ export default function VendorsPage() {
               canDelete
                 ? {
                     label: "Delete All",
-                    confirmTitle: isRetailer ? "Delete suppliers?" : "Delete vendors?",
+                    confirmTitle: "Delete parties?",
                     confirmMessage: (n) => `Remove ${n} selected ${entityLabel}(s)?`,
                     onDelete: async (ids) => {
                       setBusy(true);
@@ -432,7 +432,7 @@ export default function VendorsPage() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         entityType="SUPPLIERS"
-        title={isRetailer ? "Import suppliers" : "Import vendors"}
+        title="Import parties"
         onCompleted={() => refresh()}
       />
 
@@ -477,7 +477,7 @@ export default function VendorsPage() {
 
       <ConfirmDialog
         open={confirm.open}
-        title={isRetailer ? "Delete supplier?" : "Delete vendor?"}
+        title="Delete party?"
         message={confirm.name ? `Delete ${confirm.name}?` : `Delete this ${entityLabel}?`}
         confirmLabel="Delete"
         cancelLabel="Cancel"

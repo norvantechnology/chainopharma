@@ -2,7 +2,7 @@ const { ok, fail } = require("../../shared/response");
 const { requirePermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
 const { query } = require("../../shared/db");
-const { clean, getAccountContextForUser } = require("./_common");
+const { clean, getAccountContextForUser, enrichOrderItemsAndSummary } = require("./_common");
 
 async function handler(event) {
   const auth = await requirePermission(event, "ORDERS", "VIEW");
@@ -79,12 +79,12 @@ async function handler(event) {
       }
     }
 
-    const enriched = items.map((it) => ({
+    const withBatches = items.map((it) => ({
       ...it,
       available_batches: batchesByProduct.get(String(it.product_id)) || []
     }));
 
-    return ok({ order, items: enriched });
+    return ok(enrichOrderItemsAndSummary(order, withBatches));
   } catch {
     return fail(500, "INTERNAL_ERROR", "Failed to load wholesaler order view.");
   }

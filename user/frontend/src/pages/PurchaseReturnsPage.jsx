@@ -4,7 +4,6 @@ import AppShell from "../layouts/AppShell.jsx";
 import CommonTable from "../components/CommonTable.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import { readAuth } from "../services/authStorage.js";
-import { isRetailerAuth } from "../utils/businessRole.js";
 import { can } from "../utils/access.js";
 import { confirmPurchaseReturn, listPurchaseReturns } from "../services/purchaseService.js";
 import { listVendors } from "../services/vendorService.js";
@@ -18,7 +17,6 @@ export default function PurchaseReturnsPage() {
   const navigate = useNavigate();
   const auth = readAuth();
   const user = auth?.user || null;
-  const isRetailer = isRetailerAuth(auth);
   const canView = can("PURCHASE_RETURNS", "VIEW");
   const canAdd = can("PURCHASE_RETURNS", "ADD");
   const canUpdate = can("PURCHASE_RETURNS", "UPDATE");
@@ -106,20 +104,16 @@ export default function PurchaseReturnsPage() {
                   { value: "CANCELLED", label: "Cancelled" }
                 ]
               },
-              ...(isRetailer
-                ? [
-                    {
-                      id: "vendor",
-                      label: "Supplier",
-                      value: vendorFilter,
-                      onChange: setVendorFilter,
-                      options: [
-                        { value: "", label: "All suppliers" },
-                        ...(vendors || []).map((x) => ({ value: x.id, label: x.name || x.code || String(x.id) }))
-                      ]
-                    }
-                  ]
-                : []),
+              {
+                id: "vendor",
+                label: "Party",
+                value: vendorFilter,
+                onChange: setVendorFilter,
+                options: [
+                  { value: "", label: "All parties" },
+                  ...(vendors || []).map((x) => ({ value: x.id, label: x.name || x.code || String(x.id) }))
+                ]
+              },
               { id: "from", type: "date", label: "From", value: dateFrom, onChange: setDateFrom },
               { id: "to", type: "date", label: "To", value: dateTo, onChange: setDateTo }
             ]}
@@ -135,9 +129,19 @@ export default function PurchaseReturnsPage() {
             getRowId={(r) => r.id}
             columns={[
               { id: "return_number", header: "Return No", render: (r) => <span style={{ fontWeight: 700 }}>{r.return_number}</span> },
-              { id: "party_name", header: isRetailer ? "Supplier" : "Party", render: (r) => r.party_name || "" },
+              { id: "party_name", header: "Party", render: (r) => r.party_name || "" },
               { id: "invoice_number", header: "Purchase Invoice", sortable: false, render: (r) => r.invoice_number || "" },
-              { id: "return_date", header: "Date", render: (r) => String(r.return_date || "").slice(0, 10) },
+              { id: "return_date", header: "Date", render: (r) => {
+                const s = String(r.return_date || "");
+                if (!s) return "";
+                if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+                const d = new Date(s);
+                if (!Number.isFinite(d.getTime())) return s.slice(0, 10);
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, "0");
+                const day = String(d.getDate()).padStart(2, "0");
+                return `${y}-${m}-${day}`;
+              } },
               { id: "status", header: "Status", render: (r) => <span style={{ fontWeight: 700 }}>{r.status}</span> },
               { id: "total_amount", header: "Amount", align: "right", render: (r) => Number(r.total_amount || 0).toFixed(2) },
               {

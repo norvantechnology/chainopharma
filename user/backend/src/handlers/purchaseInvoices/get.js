@@ -2,6 +2,8 @@ const { ok, fail } = require("../../shared/response");
 const { query } = require("../../shared/db");
 const { requirePermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
+const { dateOnlyYmd } = require("../../shared/purchase");
+const { mapInvoiceRow } = require("./_common");
 
 async function handler(event) {
   const auth = await requirePermission(event, "PURCHASE_INVOICES", "VIEW");
@@ -38,7 +40,14 @@ async function handler(event) {
       [id, ctx.accountId]
     );
 
-    return ok({ invoice, items: items.rows || [] });
+    return ok({
+      invoice: mapInvoiceRow(invoice),
+      items: (items.rows || []).map((row) => ({
+        ...row,
+        expiry_date: dateOnlyYmd(row.expiry_date),
+        mfg_date: dateOnlyYmd(row.mfg_date)
+      }))
+    });
   } catch {
     return fail(500, "INTERNAL_ERROR", "Something went wrong.", { subMessage: "Please try again." });
   }

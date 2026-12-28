@@ -4,10 +4,10 @@
  *
  * Import from `components/ui/tableFilters.jsx` instead of scattering filter UI.
  */
-import { useRef } from "react";
 import CommonDatePicker from "../CommonDatePicker.jsx";
+import CommonSelectField from "../CommonSelectField.jsx";
 import { AppButton } from "./buttons.jsx";
-import { IconChevronRight, IconTableCalendar, IconTableFunnel, IconX } from "./AppIcons.jsx";
+import { IconTableCalendar, IconTableFunnel, IconX } from "./AppIcons.jsx";
 import "./tableFilters.css";
 
 export function TableSearch({
@@ -48,23 +48,35 @@ export function TableSearch({
   );
 }
 
-export function TableSelect({ value, onChange, ariaLabel = "Filter", icon = null, children, className = "" }) {
-  const selRef = useRef(null);
+function optionsFromChildren(children) {
+  const list = [];
+  const walk = (nodes) => {
+    for (const node of Array.isArray(nodes) ? nodes : [nodes]) {
+      if (!node) continue;
+      if (Array.isArray(node)) {
+        walk(node);
+        continue;
+      }
+      if (node?.props?.children && node.type !== "option") {
+        walk(node.props.children);
+        continue;
+      }
+      if (node?.props && ("value" in node.props || node.props.children != null)) {
+        list.push({
+          value: node.props.value ?? "",
+          label: String(node.props.children ?? node.props.value ?? "")
+        });
+      }
+    }
+  };
+  walk(children);
+  return list;
+}
+
+export function TableSelect({ value, onChange, ariaLabel = "Filter", icon = null, children, options, className = "" }) {
+  const resolved = options || optionsFromChildren(children);
   return (
-    <div
-      className={`tcSelectWrap ${className}`.trim()}
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === selRef.current) return;
-        e.preventDefault();
-        try {
-          selRef.current?.focus?.();
-          selRef.current?.click?.();
-        } catch {
-          // ignore
-        }
-      }}
-    >
+    <div className={`tcSelectWrap tcSelectWrap_search ${className}`.trim()} role="presentation">
       {icon ? (
         <span className="tcSelectIconSlot" aria-hidden="true">
           {icon}
@@ -72,20 +84,15 @@ export function TableSelect({ value, onChange, ariaLabel = "Filter", icon = null
       ) : (
         <span className="tcSelectIcon" aria-hidden="true" />
       )}
-      <select
-        ref={selRef}
-        className="tcSelect"
-        value={value}
-        onChange={(e) => onChange?.(e.target.value)}
-        aria-label={ariaLabel}
-      >
-        {children}
-      </select>
-      <span className="tcSelectChevronSlot" aria-hidden="true">
-        <span className="tcSelectChevronIco">
-          <IconChevronRight />
-        </span>
-      </span>
+      <CommonSelectField
+        className="tcSelectSearch"
+        value={value ?? ""}
+        onChange={(v) => onChange?.(v)}
+        options={resolved}
+        placeholder={resolved[0]?.label || "Select"}
+        includePlaceholder={false}
+        ariaLabel={ariaLabel}
+      />
     </div>
   );
 }
@@ -137,13 +144,12 @@ export function TableFilterSheetBody({ filterList = [] }) {
           <div className="tblFilterRow" key={rowKey}>
             <div className="tblFilterLabel">{f.label || "Filter"}</div>
             <div className="tblFilterCtrl">
-              <TableSelect value={f.value} onChange={(v) => f.onChange?.(v)} ariaLabel={f.ariaLabel || f.label || "Filter"}>
-                {f.options?.map((o) => (
-                  <option key={String(o.value)} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </TableSelect>
+              <TableSelect
+                value={f.value}
+                onChange={(v) => f.onChange?.(v)}
+                ariaLabel={f.ariaLabel || f.label || "Filter"}
+                options={(f.options || []).map((o) => ({ value: o.value, label: o.label }))}
+              />
             </div>
           </div>
         );
@@ -164,13 +170,12 @@ export function TableToolbarFilterSlot({ filter: f }) {
   }
   return (
     <div className="tblToolSlot">
-      <TableSelect value={f.value} onChange={(v) => f.onChange?.(v)} ariaLabel={f.ariaLabel || f.label || "Filter"}>
-        {f.options?.map((o) => (
-          <option key={String(o.value)} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </TableSelect>
+      <TableSelect
+        value={f.value}
+        onChange={(v) => f.onChange?.(v)}
+        ariaLabel={f.ariaLabel || f.label || "Filter"}
+        options={(f.options || []).map((o) => ({ value: o.value, label: o.label }))}
+      />
     </div>
   );
 }

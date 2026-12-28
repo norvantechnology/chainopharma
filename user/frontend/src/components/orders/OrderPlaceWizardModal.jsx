@@ -6,6 +6,7 @@ import ModalFooterShell from "../ui/ModalFooterShell.jsx";
 import { IconChevronRight, IconPlaceOrder } from "../ui/AppIcons.jsx";
 import { emitToast } from "../../services/toastBus.js";
 import { parseApiError } from "../../utils/api.js";
+import { marketplaceDiscountPercent } from "../../utils/orderDiscount.js";
 import "./OrderPlaceWizardModal.css";
 
 function round2(v) {
@@ -30,7 +31,7 @@ function rowMinMax(row) {
 
 function calcLine(row, qty) {
   const unitPrice = round2(n(row?.unit_price ?? row?.sales_rate ?? row?.catalog_price ?? 0));
-  const discountPercent = n(row?.retailer_discount_percent || 0);
+  const discountPercent = marketplaceDiscountPercent(row);
   const gstPercent = n(row?.sales_gst || 0);
   const q = Math.max(0, n(qty || 0));
 

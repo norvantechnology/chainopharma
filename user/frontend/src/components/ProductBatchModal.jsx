@@ -4,10 +4,12 @@ import CommonModal from "./CommonModal.jsx";
 import { computeProductBatch } from "../utils/productBatchCalc.js";
 import { checkProductBatch } from "../services/productBatchService.js";
 import CommonDatePicker from "./CommonDatePicker.jsx";
+import CommonMonthYearPicker from "./CommonMonthYearPicker.jsx";
 import "./MasterModalForm.css";
 import "./ProductBatchModal.css";
 import ProductPicker from "./ProductPicker.jsx";
 import { formatBatchExpiryRelativePhrase } from "../utils/batchExpiryDisplay.js";
+import { expiryMonthEndFromYmd, parseExpiryMonthYear } from "../utils/expiryMonth.js";
 import { readAuth } from "../services/authStorage.js";
 import { isRetailerAuth } from "../utils/businessRole.js";
 import {
@@ -133,6 +135,7 @@ export default function ProductBatchModal({
 
       salesGST: "",
       purchaseGST: "",
+      hsnCode: "",
 
       openingStock: "0",
       stockable: true,
@@ -180,6 +183,7 @@ export default function ProductBatchModal({
         mfg_short_name: "",
         salesGST: "",
         purchaseGST: "",
+        hsnCode: "",
         salesScheme: "",
         schemeQtyPaid: "",
         schemeQtyFree: "",
@@ -210,6 +214,7 @@ export default function ProductBatchModal({
       mfg_short_name: product.mfg_short_name || "",
       salesGST: str(product.sales_gst),
       purchaseGST: str(product.purchase_gst),
+      hsnCode: str(product.hsn_code ?? product.hsnCode),
       salesScheme: product.sales_scheme || "",
       schemeQtyPaid: product.scheme_qty_paid != null ? String(product.scheme_qty_paid) : "",
       schemeQtyFree: product.scheme_qty_free != null ? String(product.scheme_qty_free) : "",
@@ -245,6 +250,8 @@ export default function ProductBatchModal({
   useEffect(() => {
     if (!open) return;
     const raw = initialValue ? { ...empty, ...initialValue } : empty;
+    const productId = String(raw.productId || raw.product_id || "").trim();
+    const product = productId ? (productOptions || []).find((p) => String(p.id) === productId) : null;
     const seed = {
       ...raw,
       packingUnits: String(
@@ -253,7 +260,8 @@ export default function ProductBatchModal({
           derivePackingUnits(raw.packing || raw.conversionUnit || "", 10)
       ),
       looseStock: raw.looseStock ?? raw.loose_stock ?? "",
-      looseUnitName: raw.looseUnitName ?? raw.loose_unit_name ?? ""
+      looseUnitName: raw.looseUnitName ?? raw.loose_unit_name ?? "",
+      hsnCode: raw.hsnCode || raw.hsn_code || product?.hsn_code || product?.hsnCode || ""
     };
     setForm(seed);
     setTab("product");
@@ -264,7 +272,7 @@ export default function ProductBatchModal({
       salesRate: Boolean(clean(seed?.salesRate)),
       retailRate: Boolean(clean(seed?.retailRate))
     });
-  }, [open, empty, initialValue, mode]);
+  }, [open, empty, initialValue, mode, productOptions]);
 
   useEffect(() => {
     if (!open || readOnly) return;
@@ -315,9 +323,11 @@ export default function ProductBatchModal({
     if (!clean(form.productId)) out.productId = "Select a product from the list or create a new one.";
     else if (clean(form.productName).length < 2) out.productName = "Product name is required.";
     if (!clean(form.batchNo)) out.batchNo = "Batch No is required.";
-    if (!clean(form.expiryDate)) out.expiryDate = "Expiry date is required.";
+    if (!clean(form.expiryDate)) out.expiryDate = "Expiry month and year are required.";
     // Allow editing/creating expired batches; expiry rules should be enforced at sale time.
-    else if (!isValidDateYmd(form.expiryDate)) out.expiryDate = "Expiry date must be a valid date.";
+    else if (!parseExpiryMonthYear(form.expiryDate) && !isValidDateYmd(form.expiryDate)) {
+      out.expiryDate = "Enter expiry as MM/YYYY.";
+    }
 
     const salesGST = numOrEmpty(form.salesGST);
     const purchaseGST = numOrEmpty(form.purchaseGST);
@@ -577,7 +587,7 @@ export default function ProductBatchModal({
                     drugName: clean(form.drugName),
                     batchNo: clean(form.batchNo),
                     barcode: clean(form.barcode),
-                    expiryDate: clean(form.expiryDate),
+                    expiryDate: expiryMonthEndFromYmd(form.expiryDate) || parseExpiryMonthYear(form.expiryDate) || clean(form.expiryDate),
                     mfgDate: clean(form.mfgDate),
 
                     mrp: numOrEmpty(form.mrp),
@@ -801,12 +811,12 @@ export default function ProductBatchModal({
                 </div>
                 <div className="mfzGrid">
                   <div className="mfzField mfz6">
-                    <label>Expiry date <span className="reqMark" aria-hidden="true">*</span></label>
-                    <CommonDatePicker
+                    <label>Expiry <span className="reqMark" aria-hidden="true">*</span></label>
+                    <CommonMonthYearPicker
                       value={form.expiryDate}
                       disabled={busy || readOnly}
                       onChange={(v) => setField("expiryDate", v)}
-                      ariaLabel="Expiry date"
+                      ariaLabel="Expiry month and year"
                     />
                     {showErr("expiryDate") && errors.expiryDate ? <div className="mfzErr">{errors.expiryDate}</div> : null}
                     {!errors.expiryDate && clean(form.expiryDate) && isValidDateYmd(form.expiryDate) ? (
@@ -823,6 +833,7 @@ export default function ProductBatchModal({
                     <CommonDatePicker
                       value={form.mfgDate}
                       disabled={busy || readOnly}
+                      editable
                       onChange={(v) => setField("mfgDate", v)}
                       ariaLabel="Mfg date"
                     />
@@ -1001,6 +1012,10 @@ export default function ProductBatchModal({
                   <div className="mfzField mfz6">
                     <label>Sales GST %</label>
                     <input className="mfzInput" value={form.salesGST === "" || form.salesGST == null ? "" : `${form.salesGST}%`} readOnly />
+                  </div>
+                  <div className="mfzField mfz6">
+                    <label>HSN code</label>
+                    <input className="mfzInput" value={form.hsnCode || ""} readOnly />
                   </div>
                   <div className="mfzField mfz6">
                     <label>Landing cost</label>

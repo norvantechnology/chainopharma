@@ -21,7 +21,7 @@ const SALES_LINE_BATCH_SELECT = `
        COALESCE(p.scheme_qty_free, pb.scheme_qty_free) AS scheme_qty_free,
        pb.is_non_editable_free_qty,
        COALESCE(p.is_discount_enabled, pb.is_discount_enabled) AS is_discount_enabled,
-       p.code AS product_code, p.name AS product_name, p.drug_name, p.mfg_company_id, p.division_id,
+       p.code AS product_code, p.name AS product_name, p.drug_name, p.hsn_code, p.mfg_company_id, p.division_id,
        mc.name AS mfg_company_name, mc.sale_lock, mc.prevent_free_qty, mc.prevent_discount, mc.prevent_net_rate
 `;
 
@@ -229,6 +229,7 @@ async function validateAndEnrichSalesItems(q, accountId, rawItems, options = {})
       productCode: batch.product_code || "",
       productName: batch.product_name || "",
       drugName: batch.drug_name || "",
+      hsnCode: clean(batch.hsn_code) || null,
       batchId,
       batchNo: batch.batch_no || "",
       expiryDate: batch.expiry_date,
@@ -392,7 +393,7 @@ function buildMultiRowPlaceholders(numRows, colsPerRow) {
 /** Single round-trip insert for all sales line items. */
 async function insertSalesLineItemsMany(q, accountId, salesInvoiceId, items) {
   if (!Array.isArray(items) || !items.length) return;
-  const ph = buildMultiRowPlaceholders(items.length, 27);
+  const ph = buildMultiRowPlaceholders(items.length, 28);
   const flat = [];
   for (const it of items) {
     flat.push(
@@ -402,6 +403,7 @@ async function insertSalesLineItemsMany(q, accountId, salesInvoiceId, items) {
       it.productCode,
       it.productName,
       it.drugName || null,
+      it.hsnCode || null,
       it.batchId,
       it.batchNo,
       it.expiryDate,
@@ -428,7 +430,7 @@ async function insertSalesLineItemsMany(q, accountId, salesInvoiceId, items) {
   await q(
     `
     INSERT INTO sales_invoice_items (
-      account_id, sales_invoice_id, product_id, product_code, product_name, drug_name, batch_id, batch_no, expiry_date,
+      account_id, sales_invoice_id, product_id, product_code, product_name, drug_name, hsn_code, batch_id, batch_no, expiry_date,
       mfg_company_id, mfg_company_name, qty, free_qty, mrp, sales_rate, discount_percent, discount_amount, net_rate,
       gst_percent, gst_amount, taxable_amount, line_total, prescription_no, doctor_name, patient_name,
       loose_qty, loose_unit_name

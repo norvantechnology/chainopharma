@@ -25,7 +25,8 @@ export function getNavShortcutTargets() {
   const items = [{ key: "h", to: "/dashboard", label: NAV_LABELS.dashboard }];
   items.push({ key: "k", to: "/profile", label: NAV_LABELS.profile });
   if (can("USERS", "VIEW")) items.push({ key: "u", to: "/users", label: NAV_LABELS.users });
-  if (can("DIVISIONS", "VIEW") || can("VENDORS", "VIEW")) items.push({ key: "d", to: "/divisions", label: NAV_LABELS.divisions });
+  if (can("VENDORS", "VIEW")) items.push({ key: "d", to: "/parties", label: NAV_LABELS.parties });
+  if (!isRetailer && can("DIVISIONS", "VIEW")) items.push({ key: "v", to: "/divisions", label: NAV_LABELS.divisions });
   if (can("MFG_COMPANIES", "VIEW")) items.push({ key: "m", to: "/mfg-companies", label: NAV_LABELS.mfgCompanies });
   if (can("PRODUCT_BATCHES", "VIEW")) items.push({ key: "q", to: "/quality-master", label: NAV_LABELS.qualityMaster });
   if (can("CUSTOMERS", "VIEW")) items.push({ key: "c", to: "/customers", label: NAV_LABELS.customers });
@@ -61,7 +62,7 @@ export function getNavShortcutTargets() {
     items.push({
       key: "p",
       to: isRetailer ? "/vendor-payments" : "/division-payments",
-      label: isRetailer ? NAV_LABELS.supplierPayments : NAV_LABELS.divisionPayments
+      label: NAV_LABELS.partyPayments
     });
   }
   if (can("CUSTOMER_PAYMENTS", "VIEW")) items.push({ key: "y", to: "/customer-payments", label: NAV_LABELS.customerPayments });

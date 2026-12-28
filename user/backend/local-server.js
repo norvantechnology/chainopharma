@@ -352,6 +352,9 @@ for (const route of routes) {
   console.log(`  ${route.method.toUpperCase().padEnd(6)} ${route.apiPath}  →  ${route.modulePath}.${route.fnName}`);
 }
 
+const { localRoot } = require("./src/shared/objectStore");
+app.use("/media", express.static(localRoot(), { maxAge: "30d" }));
+
 // Optional: serve built user frontend from the same port (public tunnel / low-cost single URL).
 const frontendDist = String(process.env.FRONTEND_DIST || "").trim()
   || path.join(__dirname, "..", "frontend", "dist");
@@ -366,7 +369,8 @@ if (fs.existsSync(path.join(frontendDist, "index.html"))) {
       p === "/hello" ||
       p.startsWith("/auth") ||
       p.startsWith("/access") ||
-      p.startsWith("/api/")
+      p.startsWith("/api/") ||
+      p.startsWith("/media/")
     ) {
       return next();
     }

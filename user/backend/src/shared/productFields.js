@@ -29,6 +29,16 @@ function parseGstOrNull(v) {
   return { ok: true, value: Number(n) };
 }
 
+/** GST HSN is 4, 6, or 8 digits. Empty is allowed. */
+function parseHsnOrNull(v) {
+  const s = clean(v).replace(/\s+/g, "");
+  if (!s) return { ok: true, value: null };
+  if (!/^\d{4}(\d{2}){0,2}$/.test(s)) {
+    return { ok: false, value: null, message: "HSN code must be 4, 6, or 8 digits." };
+  }
+  return { ok: true, value: s };
+}
+
 function coalesceField(body, ...keys) {
   for (const k of keys) {
     if (body[k] !== undefined) return body[k];
@@ -149,6 +159,12 @@ async function buildProductFields(
   for (const [col, ...aliases] of textFields) {
     const raw = coalesceField(body, ...aliases);
     if (raw !== undefined) {
+      if (col === "hsn_code") {
+        const hsn = parseHsnOrNull(raw);
+        if (!hsn.ok) return { ok: false, error: { code: "VALIDATION_ERROR", message: hsn.message } };
+        out.hsn_code = hsn.value;
+        continue;
+      }
       const s = clean(raw);
       out[col] = s === "" ? null : s;
     }
@@ -259,5 +275,6 @@ module.exports = {
   toNumOrNull,
   toBool,
   parseGstOrNull,
+  parseHsnOrNull,
   clean
 };

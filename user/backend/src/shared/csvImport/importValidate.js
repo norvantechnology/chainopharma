@@ -208,6 +208,10 @@ async function validateOneRow(q, accountId, roleCode, entityType, rowIndex, data
     if (data.purchase_gst != null && String(data.purchase_gst).trim() !== "" && parseGst(data.purchase_gst) === null) {
       errs.push("Invalid purchase_gst slab");
     }
+    const hsn = String(data.hsn_code ?? "").trim().replace(/\s+/g, "");
+    if (hsn && !/^\d{4}(\d{2}){0,2}$/.test(hsn)) {
+      errs.push("Invalid hsn_code");
+    }
   }
 
   if (errs.length) return { ok: false, errs };

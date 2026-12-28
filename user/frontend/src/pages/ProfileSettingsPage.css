@@ -74,6 +74,8 @@
 .psPage .form-grid{display:grid;gap:16px}
 .psPage .cols-2{grid-template-columns:1fr 1fr}
 .psPage .cols-phone{grid-template-columns:130px 1fr}
+.psPage .cols-phone .csf{min-height:38px}
+.psPage .cols-phone .csfSelect{height:38px;font-size:13.5px}
 .psPage .mt-16{margin-top:16px}
 .psPage .form-field{display:flex;flex-direction:column;gap:5px}
 .psPage .form-label{font-size:12px;font-weight:600;color:var(--text-secondary);display:flex;align-items:center;gap:4px}

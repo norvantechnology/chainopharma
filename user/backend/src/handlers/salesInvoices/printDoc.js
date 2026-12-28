@@ -28,6 +28,7 @@ async function getSalesInvoicePrintDoc({ accountId, invoiceId }) {
        sii.product_code,
        sii.product_name,
        sii.drug_name,
+       COALESCE(NULLIF(TRIM(sii.hsn_code), ''), NULLIF(TRIM(p.hsn_code), '')) AS hsn_code,
        sii.batch_id,
        sii.batch_no,
        sii.expiry_date,
@@ -46,6 +47,7 @@ async function getSalesInvoicePrintDoc({ accountId, invoiceId }) {
        sii.doctor_name,
        sii.patient_name
      FROM sales_invoice_items sii
+     LEFT JOIN products p ON p.id = sii.product_id AND p.account_id = sii.account_id
      WHERE sii.sales_invoice_id = $1 AND sii.account_id = $2
      ORDER BY sii.created_at ASC`,
     [invoiceId, accountId]

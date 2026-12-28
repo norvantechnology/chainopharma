@@ -43,9 +43,9 @@ export default function RolesAccessPage() {
     { resource: "USERS", display_name: "Users" },
     { resource: "ROLES", display_name: "Roles & Permissions" },
     { resource: "DIVISIONS", display_name: "Divisions" },
-    { resource: "VENDORS", display_name: "Vendors" },
+    { resource: "VENDORS", display_name: "Party" },
     { resource: "DIVISION_PAYMENTS", display_name: "Division Payments" },
-    { resource: "VENDOR_PAYMENTS", display_name: "Vendor Payments" },
+    { resource: "VENDOR_PAYMENTS", display_name: "Party Payments" },
     { resource: "MFG_COMPANIES", display_name: "Manufacturing Companies" },
     { resource: "PRODUCT_BATCHES", display_name: "Quality Master" }
   ]);
@@ -169,7 +169,7 @@ export default function RolesAccessPage() {
                 options: [
                   { value: "", label: "All roles" },
                   { value: "MANAGE_USERS", label: "Can manage users" },
-                  { value: "MANAGE_VENDORS", label: "Can manage vendors" },
+                  { value: "MANAGE_VENDORS", label: "Can manage parties" },
                   { value: "MANAGE_ROLES", label: "Can manage roles" },
                   { value: "MANAGE_QUALITY", label: "Can manage quality master" },
                   { value: "MANAGE_MFG", label: "Can manage mfg companies" },

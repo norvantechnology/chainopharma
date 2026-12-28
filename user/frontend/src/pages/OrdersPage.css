@@ -299,16 +299,67 @@
 .ordAcceptBox {
   border: 1px solid var(--line, #d8dce3);
   border-radius: 12px;
-  padding: 10px;
+  padding: 12px;
   display: grid;
-  gap: 10px;
+  gap: 12px;
+}
+
+.ordAcceptHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ordAcceptHead h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.ordAcceptLiveBadge {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-primary, #673ab7);
+  background: color-mix(in srgb, var(--color-primary, #673ab7) 10%, white 90%);
+  border: 1px solid color-mix(in srgb, var(--color-primary, #673ab7) 26%, transparent);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
 }
 
 .ordOverrideRow {
   display: grid;
-  grid-template-columns: 1.2fr repeat(3, minmax(120px, 1fr));
-  gap: 8px;
-  align-items: center;
+  grid-template-columns: minmax(160px, 1.4fr) minmax(110px, 0.85fr) minmax(90px, 0.7fr) minmax(160px, 1.2fr);
+  gap: 10px;
+  align-items: start;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--line, #d8dce3) 75%, transparent);
+  border-radius: 10px;
+  background: var(--surface-2, #f8fafc);
+}
+
+.ordFieldWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ordFieldLabel {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-3);
+}
+
+.ordFieldHint {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .ordActions {
@@ -319,10 +370,296 @@
   align-items: center;
 }
 
-/* Purchase-from-order modal: readable stacked rows on phones */
-.ordPurchaseBody .ordOverrideRow > div:nth-child(2) {
-  font-size: 12.5px;
+/* Ordered vs Accepted summary tiles & cells */
+.ordSummarySplit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--line, #d8dce3) 70%, transparent);
+}
+
+.ordSummaryTile {
+  border: 1px solid color-mix(in srgb, var(--line, #d8dce3) 80%, transparent);
+  border-radius: 9px;
+  padding: 7px 9px;
+  background: var(--color-card, #fff);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ordSummaryTile--accepted {
+  border-color: color-mix(in srgb, var(--color-primary, #673ab7) 35%, transparent);
+  background: color-mix(in srgb, var(--color-primary, #673ab7) 5%, white 95%);
+}
+
+.ordSummaryTileTitle {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--color-text-3);
+}
+
+.ordSummaryTileMeta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ordSummaryTileAmt {
+  font-size: clamp(13.5px, 3vw, 15px);
+  font-weight: 900;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ordSummaryTileAmt--primary {
+  color: var(--color-primary, #673ab7);
+}
+
+.ordSummaryTileAmt--muted {
+  color: var(--color-text-4, #94a3b8);
+}
+
+.ordAdjustedPill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.ordMoneyCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ordMoneyMain {
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.ordMoneyMain--changed {
+  color: var(--color-primary, #673ab7);
+}
+
+.ordMoneySub {
+  font-size: 11px;
+  color: var(--color-text-3);
+  font-weight: 600;
+}
+
+.ordMutedDash {
+  color: var(--color-text-4, #94a3b8);
+  font-weight: 700;
+}
+
+.ordDiffVal {
+  font-weight: 800;
+  color: var(--color-primary, #673ab7);
+}
+
+/* ── Add to Purchases modal (well-aligned & responsive) ── */
+.ordPurchaseModal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ordPurchaseSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ordPurchaseStat {
+  border: 1px solid var(--line, #d8dce3);
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: var(--surface-2, #f8fafc);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ordPurchaseStat--highlight {
+  border-color: color-mix(in srgb, var(--color-primary, #673ab7) 35%, transparent);
+  background: color-mix(in srgb, var(--color-primary, #673ab7) 6%, white 94%);
+}
+
+.ordPurchaseStatLabel {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-3);
+}
+
+.ordPurchaseStatVal {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.ordPurchaseList {
+  border: 1px solid var(--line, #d8dce3);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--color-card, #fff);
+}
+
+.ordPurchaseHead {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) 82px 82px 130px 108px;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 14px;
+  background: var(--surface-2, #f8fafc);
+  border-bottom: 1px solid var(--line, #d8dce3);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-3);
+}
+
+.ordPurchaseItem {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) 82px 82px 130px 108px;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line, #d8dce3) 70%, transparent);
+}
+
+.ordPurchaseItem:last-child {
+  border-bottom: none;
+}
+
+.ordPurchaseItemMain {
+  min-width: 0;
+}
+
+.ordPurchaseItemName {
+  font-weight: 800;
+  font-size: 13.5px;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+.ordPurchaseItemSub {
+  font-size: 11.5px;
+  color: var(--color-text-3);
+  margin-top: 2px;
+}
+
+.ordPurchaseCell {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ordPurchaseEst {
+  font-weight: 800;
+  color: var(--color-primary, #673ab7);
+}
+
+.ordNum {
+  text-align: right;
+}
+
+.ordPurchaseMobileLabel {
+  display: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-3);
+}
+
+.ordPurchaseQtyInput {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 8px;
+  background: var(--color-card, #fff);
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+.ordPurchaseQtyInput:focus {
+  outline: none;
+  border-color: var(--color-primary, #673ab7);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary, #673ab7) 16%, transparent);
+}
+
+@media (max-width: 720px) {
+  .ordPurchaseSummary {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .ordPurchaseHead {
+    display: none;
+  }
+
+  .ordPurchaseItem {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding: 12px;
+  }
+
+  .ordPurchaseItemMain {
+    grid-column: 1 / -1;
+  }
+
+  .ordPurchaseCell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+  }
+
+  .ordNum {
+    text-align: left;
+  }
+
+  .ordPurchaseQtyCell {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .ordPurchaseMobileLabel {
+    display: block;
+  }
+
+  .ordPurchaseQtyInput {
+    min-height: 44px;
+    font-size: 16px;
+    text-align: left;
+  }
 }
 
 @media (max-width: 719px) {

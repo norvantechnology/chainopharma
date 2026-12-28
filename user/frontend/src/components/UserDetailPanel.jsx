@@ -4,7 +4,6 @@ import { IconBtn } from "./IconBtn.jsx";
 import {
   IconBan,
   IconCancel,
-  IconChevronDown,
   IconCopy,
   IconEdit,
   IconLinkOut
@@ -12,6 +11,7 @@ import {
 import "./MasterModalForm.css";
 import "./StructuredForm.css";
 import "./UserDetailPanel.css";
+import CommonSelectField from "./CommonSelectField.jsx";
 
 function initials(name = "") {
   const parts = String(name || "")
@@ -288,24 +288,23 @@ export default function UserDetailPanel({
                   <span className="udpLedgerKey">Approval status</span>
                   <div className="udpLedgerControl">
                     <div className="udpSelectShell">
-                      <select
-                        className="mfzInput udpSelectEl"
+                      <CommonSelectField
                         value={status}
                         disabled={readOnly}
-                        onChange={(e) => {
-                          const next = String(e.target.value || "").toUpperCase();
+                        includePlaceholder={false}
+                        ariaLabel="Approval status"
+                        options={[
+                          { value: "APPROVED", label: "Approved" },
+                          { value: "PENDING", label: "Pending" },
+                          { value: "REJECTED", label: "Rejected" },
+                          { value: "BLOCKED", label: "Blocked" }
+                        ]}
+                        onChange={(v) => {
+                          const next = String(v || "").toUpperCase();
                           setStatus(next);
                           onStatusChange?.(ui?.id, next);
                         }}
-                      >
-                        <option value="APPROVED">Approved</option>
-                        <option value="PENDING">Pending</option>
-                        <option value="REJECTED">Rejected</option>
-                        <option value="BLOCKED">Blocked</option>
-                      </select>
-                      <span className="udpSelectGlyph" aria-hidden="true">
-                        <IconChevronDown />
-                      </span>
+                      />
                     </div>
                   </div>
                 </li>

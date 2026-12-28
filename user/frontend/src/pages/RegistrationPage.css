@@ -144,6 +144,14 @@
   gap: 10px;
 }
 
+.regPhoneRow .csf {
+  min-height: 44px;
+}
+
+.regPhoneRow .csfSelect {
+  height: 44px;
+}
+
 .regDocs {
   display: grid;
   gap: 12px;

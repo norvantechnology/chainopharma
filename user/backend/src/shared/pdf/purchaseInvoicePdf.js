@@ -3,7 +3,23 @@ const { n, inr } = require("./money");
 const { safeFilePart } = require("./money");
 
 function ymd(v) {
-  return String(v || "").slice(0, 10);
+  if (v == null || v === "") return "";
+  if (v instanceof Date && Number.isFinite(v.getTime())) {
+    const y = v.getFullYear();
+    const m = String(v.getMonth() + 1).padStart(2, "0");
+    const d = String(v.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const dt = new Date(s);
+  if (Number.isFinite(dt.getTime()) && s.includes("T")) {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const d = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  return s.slice(0, 10);
 }
 
 function ensureSpace(pdf, y, needed) {
@@ -40,11 +56,11 @@ async function buildPurchaseInvoicePdfAttachment(doc) {
   const inv = doc.invoice || {};
   const seller = doc.seller || {};
   const items = doc.items || [];
-  const party = [inv.division_label || inv.division_name, inv.division_mfg_name ? `(${inv.division_mfg_name})` : ""]
+  const division = [inv.division_label || inv.division_name, inv.division_mfg_name ? `(${inv.division_mfg_name})` : ""]
     .filter(Boolean)
     .join(" ")
     .trim();
-  const partyLine = party || inv.vendor_name || "";
+  const partyLine = [inv.vendor_name, division].filter(Boolean).join(" / ");
 
   const buffer = await pdfToBuffer((pdf) => {
     const left = pdf.page.margins.left;
@@ -84,7 +100,8 @@ async function buildPurchaseInvoicePdfAttachment(doc) {
       const line = items[i] || {};
       y = ensureSpace(pdf, y, rowH + 18);
       const top = y;
-      const name = String(line.product_name || line.product_code || "").trim() || "-";
+      const hsn = String(line.hsn_code || "").trim();
+      const name = `${String(line.product_name || line.product_code || "").trim() || "-"}${hsn ? `  HSN ${hsn}` : ""}`;
       const qty = String(n(line.qty));
       const rate = inr(line.purchase_rate ?? 0);
       const amt = inr(line.line_amount != null ? line.line_amount : line.taxable_amount);

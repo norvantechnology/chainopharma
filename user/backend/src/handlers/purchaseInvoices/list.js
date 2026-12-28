@@ -3,6 +3,7 @@ const { query } = require("../../shared/db");
 const { requirePermission } = require("../../shared/auth");
 const { getPermissionsForUser } = require("../../shared/permissions");
 const { clean } = require("../../shared/purchase");
+const { mapInvoiceRow } = require("./_common");
 const { resolveDateRange, applyDateRangeDate } = require("../../shared/dateFilters");
 
 async function handler(event) {
@@ -94,7 +95,7 @@ async function handler(event) {
     );
     const totalPages = Math.max(1, Math.ceil(total / limit));
     return ok({
-      items: rows.rows || [],
+      items: (rows.rows || []).map(mapInvoiceRow),
       pagination: {
         page,
         limit,
